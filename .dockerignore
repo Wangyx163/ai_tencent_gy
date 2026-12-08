@@ -1,0 +1,10 @@
+.env
+var/
+.git/
+__pycache__/
+*.pyc
+*.pyo
+*.sqlite3
+tests/
+*.egg-info/
+.pytest_cache/

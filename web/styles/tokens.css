@@ -1,0 +1,98 @@
+/* ============================================================
+   卓蔚宝贝 · 公益内容工作台 — 设计令牌
+   方向：Editorial（杂志编辑）/ 暖纸底
+   核心隐喻：衬线 = 机器写的内容（待人阅读）；无衬线 = 人操作的界面
+   ============================================================ */
+
+:root {
+  /* ---- 表面：暖纸三层，绝不用纯白 ---- */
+  --paper: #f6f3ec;          /* 页面底 */
+  --paper-sunk: #ece7dd;     /* 下沉区（输入槽、代码块） */
+  --surface: #fbf9f5;        /* 抬升卡片 */
+  --surface-hi: #ffffff;     /* 极少量高光（弹层） */
+
+  /* ---- 墨色：暖调近黑，绝不用 #000 ---- */
+  --ink: #1b1815;            /* 正文 / 标题 */
+  --ink-2: #4a443c;          /* 次级 */
+  --ink-3: #6b6358;          /* 弱化（对 --paper 4.9:1） */
+
+  /* ---- 规则线：编辑感的骨架，替代阴影 ---- */
+  --rule: rgba(27, 24, 21, 0.13);
+  --rule-strong: rgba(27, 24, 21, 0.26);
+  --rule-soft: rgba(27, 24, 21, 0.07);
+
+  /* ---- 品牌：卓蔚蓝（取自真实秀米主题 #2b6cb0 并压深） ---- */
+  --brand: #1d5b8c;
+  --brand-ink: #143f63;
+  --brand-wash: #e7eff6;
+  --brand-line: rgba(29, 91, 140, 0.3);
+
+  /* ---- 语义：琥珀=待人拍板，红=硬拦截，绿=已放行 ---- */
+  --amber: #8a560c;
+  --amber-wash: #fbf1dc;
+  --amber-line: rgba(138, 86, 12, 0.34);
+
+  --red: #a32e22;
+  --red-wash: #fbe9e6;
+  --red-line: rgba(163, 46, 34, 0.32);
+
+  --green: #2e6b4f;
+  --green-wash: #e6f1ea;
+  --green-line: rgba(46, 107, 79, 0.3);
+
+  /* ---- 字体：本地栈优先，不依赖 Google Fonts（国内可访问性） ---- */
+  --font-serif: "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "STSong",
+    "SimSun", "Georgia", serif;
+  --font-sans: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI",
+    "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
+  --font-mono: "JetBrains Mono", "IBM Plex Mono", "SF Mono", "Cascadia Mono",
+    Consolas, monospace;
+
+  /* ---- 字阶（1.25 模块化） ---- */
+  --t-xs: 0.75rem;    /* 12 */
+  --t-sm: 0.8125rem;  /* 13 */
+  --t-base: 0.9375rem;/* 15 */
+  --t-md: 1.0625rem;  /* 17 */
+  --t-lg: 1.3125rem;  /* 21 */
+  --t-xl: 1.6875rem;  /* 27 */
+  --t-2xl: 2.125rem;  /* 34 */
+  --t-3xl: 2.75rem;   /* 44 */
+
+  /* ---- 间距梯度 ---- */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+
+  /* ---- 圆角：编辑感 = 小圆角 ---- */
+  --r-sm: 3px;
+  --r-md: 6px;
+  --r-lg: 10px;
+
+  /* ---- 阴影：三级，带环境色而非纯黑 ---- */
+  --sh-1: 0 1px 2px rgba(74, 68, 60, 0.1);
+  --sh-2: 0 6px 18px rgba(74, 68, 60, 0.14);
+  --sh-3: 0 18px 46px rgba(74, 68, 60, 0.2);
+
+  /* ---- 动效 ---- */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 160ms;
+  --dur-base: 320ms;
+  --dur-slow: 640ms;
+
+  /* ---- 布局 ---- */
+  --rail-w: 348px;
+  --topbar-h: 56px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+  }
+}

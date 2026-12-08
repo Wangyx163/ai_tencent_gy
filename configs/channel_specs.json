@@ -1,0 +1,96 @@
+{
+  "channels": [
+    {
+      "id": "website",
+      "name": "官网文章样板 (dravet.cn)",
+      "priority": "P0",
+      "language": "zh",
+      "allow_external_links": true,
+      "publish_mode": "CMS标准样板导出",
+      "rule_basis": "站内档案柜主源：完整保留标题、摘要、日期、正文、表格与上下文图注，手机端自适应阅读。",
+      "target_length": "1000-1800字",
+      "image_strategy": "narrative_flow"
+    },
+    {
+      "id": "wechat",
+      "name": "微信公众号",
+      "priority": "P0",
+      "language": "zh",
+      "allow_external_links": false,
+      "allow_read_more_link": true,
+      "publish_mode": "秀米/微信富文本一键直贴 + 官方草稿箱接口（可选）",
+      "rule_basis": "正文不放裸露外链，仅文末「阅读原文」可挂官网链接；秀米/微信后台需纯内联 <section style> 富文本。",
+      "target_length": "约800字深度叙事 + 封面摘要",
+      "image_strategy": "narrative_flow"
+    },
+    {
+      "id": "xiaohongshu",
+      "name": "小红书",
+      "priority": "P0",
+      "language": "zh",
+      "allow_external_links": false,
+      "publish_mode": "人工发布包（严禁高频自动发帖防封号）",
+      "rule_basis": "支持科普干货与家庭故事双模式：18字内真诚标题 + 封面压字建议 + 前2行痛点/场景钩子 + 短段呼吸感排版 + 6-8个长尾标签。",
+      "target_length": "350-650字 + 3套备选标题 + 首图压字建议",
+      "image_strategy": "visual_hook_gallery"
+    },
+    {
+      "id": "weibo",
+      "name": "微博",
+      "priority": "P1",
+      "language": "zh",
+      "allow_external_links": false,
+      "publish_mode": "人工图文发布包",
+      "rule_basis": "按 5 类场景子模式自动分流内容形态：学术论文速读(160-280字冷静展开/禁营销问句)、新药管线快讯/家庭手记/节点倡导(<=136字首屏)、照护避坑清单(前136字露核心红线，总长<=180字)；正文零外链，单换行极简免责；默认禁用#癫痫[超话]#；照片经3级隐私/清晰度门禁筛选。",
+      "target_length": "按场景自动分流：快讯/手记/倡导<=136字｜照护清单<=180字｜论文速读160-280字",
+      "image_strategy": "grid_sequence"
+    },
+    {
+      "id": "douyin",
+      "name": "抖音",
+      "priority": "P1",
+      "language": "zh",
+      "allow_external_links": false,
+      "publish_mode": "人工图文/口播发布包（支持免费 Edge-TTS 配音）",
+      "rule_basis": "双栖输出：4页竖屏图文大字卡片方案 + 45秒高完播率口播分镜（0-3s钩子/5-35s拆解/35-45s提醒，口语断句适配免费TTS配音）。",
+      "target_length": "4页图文卡 + 160-220字45秒口播脚本",
+      "image_strategy": "storyboard_frames"
+    },
+    {
+      "id": "x_twitter",
+      "name": "X (Twitter)",
+      "priority": "P1",
+      "language": "en",
+      "requires_overseas_auth": true,
+      "allow_external_links": false,
+      "publish_mode": "开放接口草稿 / 人工发布包",
+      "rule_basis": "双模式规范（x-writer）：Mode A 首帖<=280 X加权字符无外链钩子+2-5条Thread+末条Reply归档与免责；Mode B 单帖视觉锚点<=280+富ALT文本(<=965字符)+Reply链接；严格区分ASM与DMT、剥离未成年人PII与设备品牌，发布前必核海外书面授权。",
+      "target_length": "Mode A: 2-5 tweets (<=280 X-weighted chars/tweet) + Reply | Mode B: 1 post (<=280) + rich ALT (<=965) + Reply",
+      "image_strategy": "top_highlights"
+    },
+    {
+      "id": "instagram",
+      "name": "Instagram",
+      "priority": "P1",
+      "language": "en",
+      "requires_overseas_auth": true,
+      "allow_external_links": false,
+      "publish_mode": "Graph API 草稿 / 人工发布包",
+      "rule_basis": "英文传播需单独确认海外授权；V5 4:5 五页轮播卡（<=32词/页）或 V3 克制空镜 Reels，配 <=150词英文配文（前2行<=125字符强钩子）、零患儿正脸、零点击外链。",
+      "target_length": "5-slide 4:5 Carousel (V5) / 35s B-Roll (V3) + <=150w EN Caption",
+      "image_strategy": "visual_hook_gallery"
+    },
+    {
+      "id": "tiktok",
+      "name": "TikTok",
+      "priority": "P1",
+      "language": "en",
+      "requires_overseas_auth": true,
+      "allow_external_links": false,
+      "publish_mode": "人工口播分镜发布包",
+      "rule_basis": "英文传播需单独确认海外授权；V1 桌面手部POV / V2 文献录屏划重点（零患儿露脸），0-3s双钩子 + 4拍含[PAUSE]提示的35-45秒英文口播（75-125词）+ 9:16节奏卡，禁外链。",
+      "target_length": "35-45s 4-beat EN VO (75-125 words) + V1/V2 Shot Plan + 4 cards",
+      "image_strategy": "storyboard_frames"
+    }
+  ]
+}

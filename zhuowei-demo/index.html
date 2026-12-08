@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>卓蔚宝贝 · 公益内容工作台</title>
+  <meta name="description" content="把一份原始素材变成 8 个平台可直接发布的合规内容包；或把成熟文章无损转成官网网页。" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231d5b8c'/%3E%3Ctext x='16' y='22' font-size='17' text-anchor='middle' fill='%23f6f3ec' font-family='serif' font-weight='700'%3E%E5%8D%93%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles/tokens.css" />
+  <link rel="stylesheet" href="styles/base.css" />
+  <link rel="stylesheet" href="styles/components.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主工作区</a>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">卓蔚宝贝</span>
+      <span class="brand-sub">公益内容工作台</span>
+    </div>
+
+    <div class="topbar-spacer"></div>
+
+    <!-- 只在审稿阶段出现：入口阶段顶栏只有品牌，不放任何切换 -->
+    <div class="topbar-state" id="topState" hidden>
+      <button type="button" class="btn btn-quiet btn-sm" id="swapBtn">
+        <span aria-hidden="true">←</span> 换一份素材
+      </button>
+      <span class="savechip" id="saveChip" data-state="clean">
+        <span class="savechip-dot" aria-hidden="true"></span>
+        <span id="saveText">未改动</span>
+      </span>
+      <button type="button" class="btn btn-sm btn-quiet" id="saveNowBtn" title="立即保存草稿 (Ctrl+S)">立即保存</button>
+      <div class="hist" role="group" aria-label="编辑历史">
+        <button type="button" class="icon-btn" id="undoBtn" aria-label="撤销" title="撤销 Ctrl+Z">↶</button>
+        <button type="button" class="icon-btn" id="redoBtn" aria-label="重做" title="重做 Ctrl+Shift+Z">↷</button>
+      </div>
+      <button type="button" class="btn btn-sm btn-primary" id="publishBtn">发布</button>
+    </div>
+  </header>
+
+  <main id="main" class="stage">
+
+    <!-- ======================= 入口 ======================= -->
+    <section class="home" id="home" aria-label="开始">
+
+      <div class="home-head reveal reveal-1">
+        <h1 class="home-title">把内容交给机器，把判断留给自己</h1>
+      </div>
+
+      <!-- 主投放区：首屏唯一的视觉重心 -->
+      <div class="drop reveal reveal-2" id="drop" data-over="false">
+        <div class="drop-empty" id="dropEmpty">
+          <p class="drop-title">把素材拖到这里</p>
+          <p class="drop-sub">
+            或者 <button type="button" class="linkish" id="pickBtn">选择文件</button>，也可以直接在下面粘贴
+          </p>
+          <p class="drop-formats">Word .docx · 论文 PDF · Markdown · 纯文本</p>
+        </div>
+
+        <div class="drop-filled" id="dropFilled" hidden>
+          <span class="drop-file" id="dropFile"></span>
+          <button type="button" class="linkish" id="dropClear">移除</button>
+        </div>
+
+        <input type="file" id="fileInput" accept=".docx,.pdf,.md,.markdown,.txt" hidden />
+
+        <textarea id="pasteArea" rows="4" placeholder="或者把逐字稿、通稿、会议记录粘到这里"></textarea>
+
+        <!-- 内容风格在入口就定：进了预览页再换风格，等于让用户返工 -->
+        <div class="style">
+          <span class="style-label">内容风格</span>
+          <div class="style-seg" id="styleSeg" role="radiogroup" aria-label="内容风格"></div>
+        </div>
+        <div class="pdf-style-tip" id="pdfStyleTip" hidden>
+          <span>检测到学术论文 PDF，建议搭配「医疗进展」风格（自动启用四步法科普）</span>
+          <button type="button" class="linkish" id="pdfSwitchStyleBtn">一键切换</button>
+        </div>
+
+        <div class="drop-actions">
+          <button type="button" class="btn btn-primary" id="ingestBtn" disabled>开始成稿</button>
+          <span class="muted" id="ingestHint">先选文件或粘贴文字</span>
+        </div>
+        <div id="ingestProgressSlot"></div>
+      </div>
+
+      <!-- 次要入口：已经写好的文章 -->
+      <div class="alt reveal reveal-3">
+        <p class="alt-text">
+          手头已经是写好的文章？
+          <button type="button" class="linkish" id="toConvert">直接转成官网网页</button>
+          <span class="alt-note">秀米 / Markdown / Word 都能收，不改一个字</span>
+        </p>
+      </div>
+
+      <!-- 样本 + 最近项目：都压到一行，不与投放区争视线 -->
+      <div class="home-foot reveal reveal-4">
+        <div class="foot-block">
+          <div class="foot-sample-head">
+            <span class="foot-label">没有素材？</span>
+            <button type="button" class="linkish foot-sample-trigger" id="addSampleBtn" aria-expanded="false" aria-controls="sampleCards">添加真实样本</button>
+          </div>
+          <div class="sample-cards" id="sampleCards" hidden>
+            <button type="button" class="sample-card" data-sample="A">
+              <span class="sample-name">引进进展.docx</span>
+              <span class="sample-meta">药物进展通稿 · 含临床数据表</span>
+            </button>
+            <button type="button" class="sample-card" data-sample="B">
+              <span class="sample-name">夜间陪护访谈逐字稿.docx</span>
+              <span class="sample-meta">1 小时 13 分访谈 · 含语音错词与隐私信息</span>
+            </button>
+          </div>
+          <div id="sampleProgressSlot"></div>
+        </div>
+
+        <div class="foot-block foot-block--recent">
+          <span class="foot-label">最近的项目</span>
+          <div class="recent" id="recent"></div>
+          <button type="button" class="linkish" id="allProjectsBtn" hidden>查看全部</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= 审稿工作区 ======================= -->
+    <section class="work" id="work" aria-label="审稿工作区" hidden>
+
+      <!-- 左：8 个平台平铺 -->
+      <nav class="chan" id="chan" aria-label="平台"></nav>
+
+      <!-- 中：审稿区 -->
+      <section class="review" aria-label="审稿区">
+        <div class="review-head">
+          <div class="viewtabs" role="tablist" aria-label="看法">
+            <button type="button" role="tab" class="viewtab" data-view="edit" aria-selected="true">审稿编辑</button>
+            <button type="button" role="tab" class="viewtab" data-view="web" aria-selected="false" id="webTab">官网预览</button>
+            <button type="button" role="tab" class="viewtab" data-view="xiumi" aria-selected="false" id="xmTab">秀米预览</button>
+            <button type="button" role="tab" class="viewtab" data-view="post" aria-selected="false" id="postTab">图文预览</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-quiet" id="workQuickFull" title="全屏查看官网网页效果" hidden>⛶ 全屏预览</button>
+        </div>
+
+        <!-- 看法 1：审稿编辑（无常驻工具栏：选中文字才出格式条，块操作收进块内） -->
+        <div class="pane" id="paneEdit">
+          <article class="sheet" id="sheet" aria-label="稿件正文"></article>
+        </div>
+
+        <!-- 预览顶部封面栏：只在切换到对应预览界面（官网/秀米/图文预览）时显示，包含图片添加与限宽 AI 智能推荐封面 -->
+        <div class="coverbar" id="coverBar" aria-label="封面与AI封面推荐" hidden></div>
+
+        <!-- 看法 2：官网预览（只在官网渠道出现：拿官网文章当别的平台的预览是误导） -->
+        <div class="pane" id="paneWeb" hidden>
+          <div class="pv-bar">
+            <div class="seg" id="vpSeg" role="group" aria-label="视口">
+              <button type="button" class="seg-btn" data-vp="760" aria-pressed="true">桌面</button>
+              <button type="button" class="seg-btn" data-vp="375" aria-pressed="false">手机</button>
+            </div>
+            <button type="button" class="btn btn-sm btn-quiet" id="webReload">刷新</button>
+            <button type="button" class="btn btn-sm btn-primary" id="workFullBtn">全屏预览</button>
+            <span class="pv-style" id="pvStyle"></span>
+          </div>
+          <div class="pv-stage" id="webStage">
+            <iframe class="pv-frame" id="webFrame" title="官网效果预览"></iframe>
+          </div>
+          <p class="pv-note" id="webNote"></p>
+        </div>
+
+        <!-- 看法 3：图文预览（小红书 / 微博 / 抖音）：按各平台真实排版重排，不是官网文章换皮 -->
+        <div class="pane pane--post" id="panePost" hidden>
+          <div class="pv-warn" id="postWarn" hidden></div>
+          <div class="pv-bar">
+            <div class="seg" id="postSeg" role="group" aria-label="预览视角"></div>
+            <div class="pv-bar-actions" id="postTopActions"></div>
+            <span class="pv-style" id="postName"></span>
+          </div>
+          <div class="xhs-studio-bar" id="xhsStudioBar" hidden></div>
+          <div class="post-order-wrap" id="postOrder" hidden></div>
+          <div class="post-tts-wrap" id="postTts" hidden></div>
+          <div class="post-wrap" id="postWrap">
+            <div class="post-phone-col" id="postPhoneCol">
+              <div class="post-stage" id="postStage"></div>
+              <div class="xhs-filmstrip-wrap" id="xhsFilmstrip" hidden></div>
+            </div>
+            <aside class="post-checks" id="postChecks" aria-label="图文设置与校验"></aside>
+          </div>
+          <p class="pv-note" id="postNote"></p>
+        </div>
+
+        <!-- 看法 4：秀米预览（只在公众号渠道出现） -->
+        <div class="pane" id="paneXiumi" hidden>
+          <div class="pv-bar">
+            <div class="seg" id="themeSeg" role="group" aria-label="秀米主题"></div>
+            <div class="seg" id="xmVpSeg" role="group" aria-label="手机/宽屏预览">
+              <button type="button" class="seg-btn" data-xmvp="677" aria-pressed="true">宽屏</button>
+              <button type="button" class="seg-btn" data-xmvp="414" aria-pressed="false">手机 414px</button>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary" id="copyRich">一键复制并前往秀米</button>
+            <button type="button" class="btn btn-sm" id="copyMd">复制 Markdown</button>
+          </div>
+          <div class="xiumi-video-handoff" id="xiumiVideoHandoff" hidden></div>
+          <div class="pv-stage pv-stage--xiumi" id="xmStage" data-xmvp="677">
+            <div class="xm" id="xmView" aria-label="秀米效果预览"></div>
+          </div>
+          <p class="pv-note" id="xmNote"></p>
+        </div>
+      </section>
+
+      <!-- 右：只放需要人判断的事 -->
+      <aside class="rail" id="rail" aria-label="待你拍板" data-open="false">
+        <div class="rail-head">
+          <h2 class="rail-title">待你拍板</h2>
+          <div class="rail-head-acts">
+            <button type="button" class="linkish rail-checkall" id="railCheckAll" hidden>全部勾选</button>
+            <span class="rail-count num" id="railCount">0</span>
+            <button type="button" class="icon-btn rail-close" id="railCloseBtn" aria-label="收起待拍板栏">✕</button>
+          </div>
+        </div>
+        <p class="rail-lede" id="railLede"></p>
+        <div class="decisions" id="decisions"></div>
+
+        <div class="rail-brief" id="railBrief" hidden></div>
+
+        <div class="done-box" id="doneBox" hidden>
+          <button type="button" class="done-summary" id="doneToggle" aria-expanded="false">
+            <span>自动预处理记录（语音纠偏 / 脱敏）</span>
+            <span aria-hidden="true" id="doneChev">＋</span>
+          </button>
+          <div class="done-list" id="doneList" hidden></div>
+        </div>
+
+        <div class="rail-insp" id="railInsp" hidden></div>
+      </aside>
+      <div class="rail-mask" id="railMask" hidden></div>
+      <button type="button" class="rail-fab" id="railFab" hidden>待拍板 <span class="num" id="railFabCount">0</span></button>
+    </section>
+
+    <!-- ======================= 成熟文章直转网页 ======================= -->
+    <section class="conv" id="conv" aria-label="成熟文章直转网页" hidden>
+      <div class="conv-head">
+        <button type="button" class="linkish" id="convBack">← 返回</button>
+        <h1 class="conv-title">成熟文章直转官网网页</h1>
+        <p class="conv-lede">措辞、层级、列表、表格、配图与图注位置一律保留，不做改写。</p>
+      </div>
+
+      <!-- 统一投放区：格式由机器识别，不让用户先判断自己是哪种格式 -->
+      <div class="conv-in" id="convIn">
+        <div class="conv-done" id="convDone" hidden>
+          <span class="conv-done-text" id="convDoneText"></span>
+          <button type="button" class="linkish" id="convAgain">换一篇文章</button>
+        </div>
+
+        <div class="drop drop--conv" id="convDrop" data-over="false">
+          <div class="drop-empty" id="convEmpty">
+            <p class="drop-title">把文章拖到这里</p>
+            <p class="drop-sub">
+              或者 <button type="button" class="linkish" id="convPick">选择文件</button>，也可以在下面粘贴
+            </p>
+              <p class="drop-formats">微信公众号链接 (mp.weixin.qq.com/s/...) · Word .docx · Markdown · .html · 从秀米复制</p>
+          </div>
+
+          <div class="drop-filled" id="convFilled" hidden>
+            <span class="drop-file" id="convFile"></span>
+            <button type="button" class="linkish" id="convClear">移除</button>
+          </div>
+
+          <input type="file" id="convFileInput" accept=".docx,.md,.markdown,.html,.htm,.txt" hidden />
+
+          <div class="b-paste" id="convPaste" contenteditable="true" role="textbox" aria-multiline="true"
+               aria-label="粘贴文章内容" data-placeholder="直接粘贴 mp.weixin.qq.com 微信公众号文章链接，或在秀米/公众号全选复制粘贴到这里"></div>
+
+          <div class="conv-detect" id="convDetect" hidden>
+            <span class="detect-label">识别为</span>
+            <span class="detect-value" id="detectValue"></span>
+            <button type="button" class="linkish" id="detectChange">不对，换一种</button>
+          </div>
+        </div>
+
+        <div class="b-actions" id="convActions">
+          <button type="button" class="btn btn-primary" id="convertBtn" disabled>转成网页</button>
+          <label class="check">
+            <input type="checkbox" id="dlRemote" checked />
+            <span>把微信防盗链图片本地化</span>
+          </label>
+          <button type="button" class="btn btn-sm btn-quiet" id="convDemo">填入示例</button>
+          <span class="b-status" id="bStatus" role="status" aria-live="polite"></span>
+        </div>
+        <div id="convProgressSlot"></div>
+      </div>
+
+      <!-- 转换结果：只呈现干净结果卡，选择查看即全屏覆盖预览，去掉框套框 -->
+      <div class="conv-out" id="bOut" hidden>
+        <div class="conv-summary-card">
+          <div class="conv-sum-head">
+            <div class="conv-sum-meta">
+              <span class="conv-sum-badge" id="bSumBadge">官网原文直出</span>
+              <h2 class="conv-sum-title" id="bSumTitle">转换完成</h2>
+            </div>
+            <span class="out-fid" id="fid" aria-label="保真校验"></span>
+          </div>
+          <p class="conv-sum-lead" id="bSumLead" hidden></p>
+          <div class="conv-sum-actions">
+            <button type="button" class="btn btn-primary" id="bOpenFull">全屏预览网页</button>
+            <button type="button" class="btn" id="bDownload">下载网页</button>
+            <button type="button" class="btn btn-quiet" id="bImport">导入工作台拆社媒草稿</button>
+            <span class="pv-note" id="bFootNote"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======================= 全屏覆盖网页预览（无框套框 / 无双滚动条） ======================= -->
+  <div class="webfull-modal" id="webFullModal" role="dialog" aria-modal="true" aria-labelledby="webFullTitle" hidden>
+    <header class="webfull-bar">
+      <button type="button" class="btn btn-sm btn-quiet" id="webFullClose">← 返回</button>
+      <span class="webfull-title" id="webFullTitle">官网网页预览</span>
+      <div class="seg" id="bVpSeg" role="group" aria-label="视口">
+        <button type="button" class="seg-btn" data-vp="760" aria-pressed="true">桌面</button>
+        <button type="button" class="seg-btn" data-vp="375" aria-pressed="false">手机</button>
+      </div>
+      <button type="button" class="btn btn-sm" id="webFullDownload">下载</button>
+      <button type="button" class="btn btn-sm btn-primary" id="webFullImport">导入工作台</button>
+    </header>
+    <div class="webfull-stage" id="bStage" data-vp="760">
+      <iframe class="webfull-frame" id="webFullFrame" title="全屏官网网页预览"></iframe>
+    </div>
+  </div>
+
+  <!-- ======================= 发布层：独立于审稿，单独抽象 ======================= -->
+  <!-- 必须放在 main 之外：main 有 z-index:1 的层叠上下文，留在里面会被顶栏（z-index:30）盖住 -->
+  <div class="sheetmask" id="pubMask" hidden></div>
+  <aside class="pubdrawer" id="pubDrawer" role="dialog" aria-modal="true" aria-labelledby="pubTitle" hidden>
+    <div class="pub-head">
+      <h2 class="pub-title" id="pubTitle">发布</h2>
+      <button type="button" class="icon-btn" id="pubClose" aria-label="关闭">✕</button>
+    </div>
+    <p class="pub-lede" id="pubLede"></p>
+    <div class="pub-rows" id="ledgerRows"></div>
+    <div class="pub-foot">
+      <button type="button" class="btn btn-primary" id="exportBtn">导出发布包</button>
+      <span class="muted" id="exportHint"></span>
+    </div>
+  </aside>
+
+  <!-- 封面工坊：同样放在 main 之外 —— main 有 z-index:1 的层叠上下文，留在里面会被顶栏盖住 -->
+  <div class="cvmask" id="cvMask" hidden></div>
+  <div class="cvpanel" id="cvPanel" role="dialog" aria-modal="true" aria-labelledby="cvTitle" hidden>
+    <div class="cv-head">
+      <button type="button" class="linkish" id="cvBack" hidden>← 两个槽</button>
+      <h2 class="cv-title" id="cvTitle">封面</h2>
+      <span class="cv-spacer"></span>
+      <button type="button" class="btn btn-sm btn-quiet" id="cvReset" hidden>恢复默认取景</button>
+      <button type="button" class="icon-btn" id="cvClose" aria-label="关闭">✕</button>
+    </div>
+    <div class="cv-body" id="cvBody"></div>
+  </div>
+
+  <!-- 选中文字时浮出的格式条（飞书式：不选中就不出现） -->
+  <div class="selbar" id="selBar" role="toolbar" aria-label="文字格式" hidden>
+    <button type="button" class="selbar-btn" data-cmd="bold" aria-label="加粗" title="加粗 Ctrl+B"><strong>B</strong></button>
+    <button type="button" class="selbar-btn" data-cmd="italic" aria-label="斜体" title="斜体 Ctrl+I"><em>I</em></button>
+    <button type="button" class="selbar-btn" data-cmd="link" aria-label="行内链接" title="行内链接">链接</button>
+    <span class="selbar-sep" aria-hidden="true"></span>
+    <button type="button" class="selbar-btn" data-cmd="clear" aria-label="清除格式">清除格式</button>
+  </div>
+
+  <!-- 块类型菜单：点块左侧手柄出现（文本块） -->
+  <div class="pop" id="blockPop" role="menu" aria-label="改成什么" hidden>
+    <button type="button" class="pop-item" role="menuitem" data-kind="paragraph">正文</button>
+    <button type="button" class="pop-item" role="menuitem" data-kind="h2">二级标题</button>
+    <button type="button" class="pop-item" role="menuitem" data-kind="h3">三级标题</button>
+    <button type="button" class="pop-item" role="menuitem" data-kind="bullets">无序列表</button>
+    <button type="button" class="pop-item" role="menuitem" data-kind="ordered_list">有序列表</button>
+    <button type="button" class="pop-item" role="menuitem" data-kind="quote">引用</button>
+    <button type="button" class="pop-item" role="menuitem" data-kind="callout">重点卡</button>
+  </div>
+
+  <!-- 块操作菜单：点块左侧手柄出现（图片 / 表格 / 视频 / 分割线） -->
+  <div class="pop" id="actPop" role="menu" aria-label="这一块" hidden>
+    <button type="button" class="pop-item" role="menuitem" data-act="replace" data-only="image">换成另一张图</button>
+    <button type="button" class="pop-item" role="menuitem" data-act="up">上移</button>
+    <button type="button" class="pop-item" role="menuitem" data-act="down">下移</button>
+    <button type="button" class="pop-item pop-item--danger" role="menuitem" data-act="del">删除这一块</button>
+  </div>
+
+  <!-- 出处浮层：点块右缘的脚注徽章出现 -->
+  <div class="pop pop--src" id="srcPop" role="dialog" aria-label="母稿出处" hidden></div>
+
+  <!-- AI 封面提示词设置弹层（右上角齿轮触发） -->
+  <div class="cvmask" id="aiPromptMask" hidden></div>
+  <div class="pop pop--form aiprompt-modal" id="aiPromptModal" role="dialog" aria-modal="true" aria-labelledby="aiPromptTitle" hidden>
+    <div class="aiprompt-head">
+      <h3 class="cv-title" id="aiPromptTitle">AI 封面生成提示词</h3>
+      <button type="button" class="icon-btn" id="aiPromptClose" aria-label="关闭">✕</button>
+    </div>
+    <p class="aiprompt-sub">两段式封面提示词（输出 4:3 横图 + 3:4 纵图）：第一段锚定内容风格与平台版式，第二段匹配本文核心画面。</p>
+    <label class="field">
+      <span class="field-label">第一段 · 主风格提示词（内容风格 × 当前渠道）</span>
+      <textarea id="aiStylePromptInput" rows="2" placeholder="描述主风格色调、氛围与版式留白规则…"></textarea>
+    </label>
+    <label class="field" style="margin-top: 10px;">
+      <span class="field-label">第二段 · 本文画面内容提示词（按文章生成）</span>
+      <textarea id="aiContentPromptInput" rows="3" placeholder="描述当前文章对应的核心画面内容…"></textarea>
+    </label>
+    <div class="pop-actions aiprompt-actions">
+      <button type="button" class="btn btn-sm btn-quiet" id="aiPromptCancel">取消</button>
+      <button type="button" class="btn btn-sm btn-ghost" id="aiPromptSave">保存</button>
+      <button type="button" class="btn btn-sm btn-deep" id="aiPromptGenerate">立即生成</button>
+    </div>
+  </div>
+
+  <!-- 插入菜单：行首敲 / 或左缘悬停到 3/4-1/4 边界变成 ＋ 出现 -->
+  <div class="pop" id="insertPop" role="menu" aria-label="插入内容块或图片" hidden>
+    <button type="button" class="pop-item" role="menuitem" data-insert="paragraph">正文段落</button>
+    <button type="button" class="pop-item" role="menuitem" data-insert="h2">二级标题</button>
+    <button type="button" class="pop-item" role="menuitem" data-insert="h3">三级标题</button>
+    <button type="button" class="pop-item" role="menuitem" data-insert="bullets">无序列表</button>
+    <button type="button" class="pop-item" role="menuitem" data-insert="ordered_list">有序列表</button>
+    <button type="button" class="pop-item" role="menuitem" data-insert="quote">引用</button>
+    <button type="button" class="pop-item" role="menuitem" data-insert="callout">重点卡</button>
+    <button type="button" class="pop-item" role="menuitem" data-insert="divider">分割线</button>
+    <button type="button" class="pop-item" role="menuitem" data-insert="image">上传新图片</button>
+    <button type="button" class="pop-item" role="menuitem" data-insert="pick-image">从素材库插图</button>
+  </div>
+
+  <!-- 编辑器素材库选图浮层 -->
+  <div class="pop pop--list" id="libImgPop" role="dialog" aria-label="从素材库插图" hidden></div>
+
+  <!-- 全部项目 -->
+  <div class="pop pop--list" id="projPop" role="dialog" aria-label="全部项目" hidden>
+    <div class="pop-head">
+      <p class="pop-title">全部项目</p>
+      <button type="button" class="icon-btn pop-close" id="projPopClose" aria-label="关闭">✕</button>
+    </div>
+    <div class="pop-scroll" id="projList" tabindex="0"></div>
+  </div>
+
+  <!-- 行内链接输入 -->
+  <div class="pop pop--form" id="linkPop" role="dialog" aria-label="插入链接" hidden>
+    <label class="field">
+      <span class="field-label">链接地址</span>
+      <input type="url" id="linkUrl" placeholder="https://example.com" />
+    </label>
+    <div class="pop-actions">
+      <button type="button" class="btn btn-sm btn-quiet" id="linkCancel">取消</button>
+      <button type="button" class="btn btn-sm btn-primary" id="linkOk">插入</button>
+    </div>
+  </div>
+
+  <!-- 小红书 1080×1440 高清卡片放大检视弹层 -->
+  <div class="xhs-zoom-modal" id="xhsZoomModal" role="dialog" aria-modal="true" aria-label="小红书高清卡片检视" hidden></div>
+
+  <!-- 小红书「插入原稿配图」选择子界面（支持全选 + 拖拽调序） -->
+  <div class="xhs-photo-modal" id="xhsPhotoModal" role="dialog" aria-modal="true" aria-label="选择原稿配图" hidden></div>
+
+  <input type="file" id="imgFile" accept="image/*" hidden />
+
+  <div class="toast" id="toast" role="status" aria-live="polite" data-show="false">
+    <span id="toastText"></span>
+    <button type="button" class="toast-action" id="toastAction" hidden></button>
+  </div>
+
+  <script type="module" src="scripts/main.js"></script>
+</body>
+</html>

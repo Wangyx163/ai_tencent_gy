@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>卓蔚宝贝 · 公益内容工作台</title>
+  <meta name="description" content="一份原始素材，生成官网、公众号带图排版与国内多平台合规发布包。" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231d5b8c'/%3E%3Ctext x='16' y='22' font-size='17' text-anchor='middle' fill='%23f6f3ec' font-family='serif' font-weight='700'%3E%E5%8D%93%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles/tokens.css" />
+  <link rel="stylesheet" href="styles/base.css" />
+  <link rel="stylesheet" href="styles/components.css?v=4" />
+</head>
+<body>
+  <a class="skip-link" href="#work">跳到主工作区</a>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">卓蔚宝贝</span>
+      <span class="brand-sub">公益内容工作台</span>
+    </div>
+
+    <div class="topbar-spacer"></div>
+
+    <button type="button" class="btn btn-quiet topbar-swap" id="swapBtn" hidden>
+      换一份素材
+    </button>
+
+    <div class="source-tag" id="sourceTag" data-live="false" title="未连接后端时使用内置真实数据快照">
+      <span class="source-dot" aria-hidden="true"></span>
+      <span id="sourceLabel">离线快照</span>
+    </div>
+  </header>
+
+  <main class="stage">
+    <!-- ============ 左：主工作区 ============ -->
+    <section class="work" id="work" aria-label="主工作区">
+
+      <!-- 状态 1：投入 -->
+      <div class="drop reveal reveal-1" id="drop" data-over="false">
+        <div>
+          <h1 class="drop-title">把素材拖进来</h1>
+          <p class="drop-sub">
+            一份 Word 或一段文字就够了。机器自动提纯、配图，优先产出官网、公众号与小红书，
+            把必须由人拍板的事列在右边。
+          </p>
+          <div class="drop-actions">
+            <button type="button" class="btn btn-primary" id="pickBtn">
+              选择文件
+            </button>
+          </div>
+          <p class="drop-formats">.docx · .md · .txt · 或直接粘贴文字</p>
+          <input type="file" id="fileInput" accept=".docx,.md,.txt,.markdown" hidden />
+
+          <div class="samples">
+            <p class="samples-label">手头没有素材？直接用这两份真实样本</p>
+            <div class="sample-cards">
+              <button type="button" class="sample-card" data-sample="A">
+                <span class="sample-card-name">引进进展.docx</span>
+                <span class="sample-card-meta">药物进展通稿 · 含临床数据表</span>
+              </button>
+              <button type="button" class="sample-card" data-sample="B">
+                <span class="sample-card-name">夜间陪护访谈逐字稿.docx</span>
+                <span class="sample-card-meta">1 小时 13 分访谈 · 含语音错词与隐私信息</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 状态 2：成稿 + 放行 -->
+      <div id="result" hidden>
+        <div class="runlog reveal reveal-1" id="runlog" data-done="false">
+          <span id="runlogText">正在提纯素材…</span>
+          <span class="runlog-bar" aria-hidden="true">
+            <span class="runlog-fill" id="runlogFill"></span>
+          </span>
+          <span class="num" id="runlogPct">0%</span>
+        </div>
+
+        <div class="reveal reveal-2">
+          <div class="channels" id="channels" role="tablist" aria-label="平台"></div>
+        </div>
+
+        <article class="sheet reveal reveal-3" id="sheet" aria-live="polite"></article>
+      </div>
+    </section>
+
+    <!-- ============ 右：待你拍板 ============ -->
+    <aside class="rail reveal reveal-3" id="rail" aria-label="待你拍板">
+      <div class="rail-head">
+        <h2 class="rail-title">待你拍板</h2>
+        <span class="rail-count num" id="railCount" data-zero="true">0</span>
+      </div>
+      <p class="rail-lede" id="railLede">
+        机器不会替你做这些决定。清空这一栏，就能导出。
+      </p>
+
+      <div class="decisions" id="decisions"></div>
+
+      <div class="done-box" id="doneBox" hidden>
+        <button type="button" class="done-summary" id="doneToggle" aria-expanded="false">
+          <span>机器已经做完的事</span>
+          <span aria-hidden="true" id="doneChev">＋</span>
+        </button>
+        <div class="done-list" id="doneList" hidden></div>
+      </div>
+
+      <div class="release">
+        <button type="button" class="btn btn-primary release-btn" id="exportBtn" disabled>
+          导出发布包
+        </button>
+        <p class="release-note" id="releaseNote">还有待拍板的事</p>
+
+        <div class="export-result" id="exportResult" hidden>
+          <div class="export-title">
+            <span aria-hidden="true">✓</span>
+            <span id="exportTitle">发布包已生成</span>
+          </div>
+          <div class="export-tree" id="exportTree"></div>
+        </div>
+
+        <div class="ledger" id="ledger" hidden>
+          <div class="ledger-title">发布状态登记</div>
+          <div class="ledger-rows" id="ledgerRows"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- 选中文字时浮出的格式工具栏 -->
+  <div class="fmtbar" id="fmtbar" role="toolbar" aria-label="文字格式" data-show="false">
+    <button type="button" class="fmt-btn" data-cmd="bold" aria-label="加粗" title="加粗  Ctrl+B">
+      <strong>B</strong>
+    </button>
+    <button type="button" class="fmt-btn" data-cmd="italic" aria-label="倾斜" title="倾斜  Ctrl+I">
+      <em>I</em>
+    </button>
+    <button type="button" class="fmt-btn" data-cmd="underline" aria-label="下划线" title="下划线  Ctrl+U">
+      <span style="text-decoration:underline">U</span>
+    </button>
+    <button type="button" class="fmt-btn" data-cmd="strikeThrough" aria-label="删除线" title="删除线">
+      <span style="text-decoration:line-through">S</span>
+    </button>
+    <span class="fmt-sep" aria-hidden="true"></span>
+    <button type="button" class="fmt-btn fmt-btn--text" data-block="h2" title="设为小标题">标题</button>
+    <button type="button" class="fmt-btn fmt-btn--text" data-block="paragraph" title="设为正文">正文</button>
+    <button type="button" class="fmt-btn fmt-btn--text" data-block="quote" title="设为引用">引用</button>
+    <span class="fmt-sep" aria-hidden="true"></span>
+    <button type="button" class="fmt-btn fmt-btn--text" data-cmd="removeFormat" title="清除格式">清除</button>
+  </div>
+
+  <input type="file" id="inlineImgFile" accept="image/*" hidden />
+
+  <div class="toast" id="toast" role="status" aria-live="polite" data-show="false">
+    <span id="toastText"></span>
+    <button type="button" class="toast-action" id="toastAction" hidden></button>
+  </div>
+
+  <script src="scripts/snapshot.js?v=4"></script>
+  <script src="scripts/main.js?v=5"></script>
+</body>
+</html>

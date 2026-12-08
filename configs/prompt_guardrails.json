@@ -1,0 +1,95 @@
+{
+  "version": "1.0.0",
+  "description": "P0 Prompt-isolated medical terminology, ASR correction hints, and compliance guardrails for Zhuowei Baby (Dravet Syndrome).",
+  "dravet_terminology": [
+    {
+      "zh": "Dravet综合征",
+      "en": "Dravet syndrome",
+      "note": "旧称婴儿严重肌阵挛性癫痫，英文版全文保持统一译法"
+    },
+    {
+      "zh": "SCN1A基因",
+      "en": "SCN1A gene",
+      "note": "绝大多数患儿致病基因，严禁写成错误基因位点"
+    },
+    {
+      "zh": "癫痫持续状态",
+      "en": "status epilepticus",
+      "note": "高风险临床危急情况"
+    },
+    {
+      "zh": "热敏感性惊厥 / 发热诱发发作",
+      "en": "febrile seizures / hyperthermia-triggered seizures",
+      "note": "常见诱因表述"
+    },
+    {
+      "zh": "Zorevunersen (STK-001)",
+      "en": "Zorevunersen (STK-001)",
+      "note": "反义寡核苷酸（ASO）疾病修饰型在研疗法，严禁称为已上市特效药"
+    },
+    {
+      "zh": "贝卡色林 (Bexicaserin, LP352)",
+      "en": "Bexicaserin (LP352)",
+      "note": "5-HT2C受体激动剂在研药物"
+    },
+    {
+      "zh": "盐酸克莱咪唑 (EPX-100)",
+      "en": "Clemizole Hydrochloride (EPX-100)",
+      "note": "在研药物"
+    },
+    {
+      "zh": "地西泮 / 安定栓",
+      "en": "diazepam rectal suppository",
+      "note": "急救常用药物，口语速记中常误记为安定霜"
+    },
+    {
+      "zh": "妥泰",
+      "en": "topiramate",
+      "note": "抗癫痫药物，口语速记中常误记为头泰"
+    },
+    {
+      "zh": "氯巴占",
+      "en": "clobazam",
+      "note": "常用抗癫痫药物"
+    },
+    {
+      "zh": "鲁米那（苯巴比妥）",
+      "en": "phenobarbital",
+      "note": "注意原稿若提及禁用/慎用需严格忠实原意"
+    }
+  ],
+  "asr_correction_hints": [
+    { "wrong": "专位", "correct": "卓蔚" },
+    { "wrong": "哲位", "correct": "卓蔚" },
+    { "wrong": "安定霜", "correct": "安定栓" },
+    { "wrong": "头泰", "correct": "妥泰" },
+    { "wrong": "胃克泰", "correct": "维克泰" },
+    { "wrong": "wake time", "correct": "维克泰" },
+    { "wrong": "卢米娜", "correct": "鲁米那" },
+    { "wrong": "滑冰", "correct": "发病" },
+    { "wrong": "大妈", "correct": "大妈（志愿者代称，注意脱敏）" },
+    { "wrong": "奶妈", "correct": "大妈（志愿者代称，注意脱敏）" }
+  ],
+  "medical_prohibitions": [
+    "严禁出现任何原稿未提及的医学判断、治疗建议、用药剂量建议或疗效承诺（禁止使用：根治、彻底治愈、神药、特效、百分百有效、保证控制、安全无副作用）。",
+    "严禁将临床试验进展改写为推销药物、推荐入组或鼓励使用特定医疗器械/手环；提及在研药物（如STK-001/LP352/EPX-100）时必须保留客观研究状态与“需在专业医生指导下评估并共同决定”的免责声明。",
+    "所有事实、时间、数字（如NCT编号、入组人数、年龄区间2-65岁、发病率）必须严格锁定在原稿或母稿事实清单内，不得脑补扩展。",
+    "涉及患者故事与访谈记录时，必须对真实姓名、具体就诊医院名称、详细居住城市/住址进行脱敏处理；除非已获得明确海外英文授权，否则不得输出面向海外的患者个案细节。"
+  ],
+  "style_blacklist": [
+    "总而言之",
+    "不仅如此",
+    "圆满落幕",
+    "圆满举行",
+    "抓手",
+    "赋能",
+    "生态闭环",
+    "家人们谁懂啊",
+    "绝绝子",
+    "家人们",
+    "闭眼冲",
+    "必看神帖"
+  ],
+  "mandatory_disclaimer_zh": "【温馨提示】本文仅作疾病科普与公益信息交流，不构成任何具体诊疗建议或用药指导。是否参加临床试验或调整治疗方案，请在充分了解研究方案、潜在风险与受益的基础上，由专业医生评估并共同作出决定。",
+  "mandatory_disclaimer_en": "Disclaimer: This post is for rare disease awareness and informational exchange only and does not constitute medical advice. Any clinical trial participation or treatment decision must be made together with a qualified physician."
+}
