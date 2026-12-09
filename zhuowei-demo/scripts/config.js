@@ -11,5 +11,5 @@
        或直接访问 https://你的vercel域名/?api=https://你的魔搭域名.ms.show
    ============================================================ */
 
-export const DEFAULT_API_BASE = "";
+export const DEFAULT_API_BASE = "https://doubanifw-zhuowei-moda.ms.show";
 export const DEFAULT_ACCESS_TOKEN = "";

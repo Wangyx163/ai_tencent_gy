@@ -65,6 +65,17 @@ export function getApiBase() {
     if (typeof window !== "undefined") {
       const saved = window.localStorage?.getItem(API_BASE_KEY);
       if (saved) return normalizeApiBase(saved);
+      const host = String(window.location?.hostname || "").toLowerCase();
+      if (
+        !host ||
+        host === "localhost" ||
+        host === "127.0.0.1" ||
+        host === "[::1]" ||
+        host.endsWith(".ms.show") ||
+        host.endsWith(".modelscope.cn")
+      ) {
+        return "";
+      }
     }
   } catch (_) {
     /* ignore */
