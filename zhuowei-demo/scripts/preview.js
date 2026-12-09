@@ -193,6 +193,8 @@ export async function loadWeb({ frame, note, toast, force = false }) {
 
 /* ---------------- 秀米预览与直跳粘贴 ---------------- */
 
+let xiumiOnExport = null;
+
 function openXiumiTab(toast) {
   const win = window.open(XIUMI_EDITOR_URL, "_blank", "noopener,noreferrer");
   if (!win && toast) {
@@ -247,6 +249,16 @@ function renderVideoHandoffBar(videos, toast) {
       a.href = v.download_url;
       a.download = v.numbered_filename || `${v.index}_video.mp4`;
       a.textContent = `下载 ${v.numbered_filename || "视频 .mp4"}`;
+      a.addEventListener("click", () => {
+        xiumiOnExport?.({
+          channel: "wechat",
+          export_type: "wechat_video",
+          title: `公众号原文视频 ${v.index}`,
+          filename: a.download,
+          download_url: v.download_url,
+          summary: v.title || "",
+        });
+      });
       row.appendChild(a);
     } else if (v.source_url) {
       const srcSpan = document.createElement("span");
@@ -274,7 +286,8 @@ function renderVideoHandoffBar(videos, toast) {
   box.appendChild(foot);
 }
 
-export function initXiumiPreview({ view, themeSeg, vpSeg, stage, copyRich, copyMd, note, toast }) {
+export function initXiumiPreview({ view, themeSeg, vpSeg, stage, copyRich, copyMd, note, toast, onExport }) {
+  xiumiOnExport = onExport || null;
   themeSeg.addEventListener("click", (e) => {
     const btn = e.target.closest(".seg-btn");
     if (!btn) return;
@@ -358,6 +371,13 @@ export function initXiumiPreview({ view, themeSeg, vpSeg, stage, copyRich, copyM
           : "已复制排版并打开秀米，在秀米里按 Ctrl+V 直接粘贴"
       );
     }
+    xiumiOnExport?.({
+      channel: "wechat",
+      export_type: "xiumi_rich_copy",
+      title: "秀米富文本排版复制",
+      size_bytes: html.length,
+      summary: `主题 ${state.theme || "cyber_zen_clean"} · 内嵌图片 ${imgCount} 张${videos.length ? ` · 含 ${videos.length} 段视频` : ""}`,
+    });
   });
 
   copyMd.addEventListener("click", async () => {
@@ -366,6 +386,13 @@ export function initXiumiPreview({ view, themeSeg, vpSeg, stage, copyRich, copyM
     try {
       await navigator.clipboard.writeText(md);
       toast("已复制 Markdown");
+      xiumiOnExport?.({
+        channel: "wechat",
+        export_type: "wechat_markdown",
+        title: "公众号 Markdown 复制",
+        size_bytes: md.length,
+        summary: "秀米导入 Markdown 原文",
+      });
     } catch {
       toast("浏览器不允许写剪贴板");
     }

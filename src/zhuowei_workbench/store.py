@@ -110,6 +110,24 @@ CREATE TABLE IF NOT EXISTS run_log (
 );
 
 CREATE INDEX IF NOT EXISTS idx_run_log_episode ON run_log(episode_id, seq);
+
+CREATE TABLE IF NOT EXISTS export_history (
+    export_id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    channel TEXT NOT NULL DEFAULT 'all',
+    export_type TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    filename TEXT NOT NULL DEFAULT '',
+    download_url TEXT NOT NULL DEFAULT '',
+    file_path TEXT NOT NULL DEFAULT '',
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    summary TEXT NOT NULL DEFAULT '',
+    meta_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(project_id) REFERENCES projects(project_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_export_history_project ON export_history(project_id, created_at DESC);
 """
 
 
@@ -574,6 +592,152 @@ class WorkbenchStore:
                 now,
             )
         return next(t for t in self.get_publish_ledger(project_id) if t.channel == channel)
+
+    # ---------------------------------------------------------- Export History
+
+    def record_export(
+        self,
+        project_id: str,
+        *,
+        channel: str = "all",
+        export_type: str,
+        title: str,
+        filename: str = "",
+        download_url: str = "",
+        file_path: str = "",
+        size_bytes: int = 0,
+        summary: str = "",
+        meta: dict[str, Any] | None = None,
+        export_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Persist a real export/delivery record for a project."""
+
+        if self.get_project(project_id) is None:
+            raise KeyError(f"Unknown project: {project_id}")
+        eid = export_id or f"exp_{uuid4().hex[:12]}"
+        now = utc_now_iso()
+        meta_obj = dict(meta or {})
+        with self.transaction() as cur:
+            cur.execute(
+                """
+                INSERT INTO export_history (
+                    export_id, project_id, channel, export_type, title, filename,
+                    download_url, file_path, size_bytes, summary, meta_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    eid,
+                    project_id,
+                    str(channel or "all"),
+                    str(export_type),
+                    str(title),
+                    str(filename),
+                    str(download_url),
+                    str(file_path),
+                    int(size_bytes or 0),
+                    str(summary),
+                    json.dumps(meta_obj, ensure_ascii=False),
+                    now,
+                ),
+            )
+            self._insert_audit(
+                cur,
+                project_id,
+                "HUMAN",
+                "EXPORT_RECORDED",
+                {
+                    "export_id": eid,
+                    "channel": str(channel or "all"),
+                    "export_type": str(export_type),
+                    "filename": str(filename),
+                },
+                now,
+            )
+        return {
+            "export_id": eid,
+            "project_id": project_id,
+            "channel": str(channel or "all"),
+            "export_type": str(export_type),
+            "title": str(title),
+            "filename": str(filename),
+            "download_url": str(download_url),
+            "size_bytes": int(size_bytes or 0),
+            "summary": str(summary),
+            "meta": meta_obj,
+            "created_at": now,
+        }
+
+    def list_exports(
+        self,
+        project_id: str,
+        *,
+        channel: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        """List persisted exports for a project in reverse chronological order."""
+
+        with self._lock:
+            if channel:
+                rows = self._conn.execute(
+                    """
+                    SELECT * FROM export_history
+                    WHERE project_id = ? AND channel = ?
+                    ORDER BY created_at DESC, rowid DESC
+                    LIMIT ?
+                    """,
+                    (project_id, channel, int(limit)),
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    """
+                    SELECT * FROM export_history
+                    WHERE project_id = ?
+                    ORDER BY created_at DESC, rowid DESC
+                    LIMIT ?
+                    """,
+                    (project_id, int(limit)),
+                ).fetchall()
+        return [
+            {
+                "export_id": r["export_id"],
+                "project_id": r["project_id"],
+                "channel": r["channel"],
+                "export_type": r["export_type"],
+                "title": r["title"],
+                "filename": r["filename"],
+                "download_url": r["download_url"],
+                "size_bytes": int(r["size_bytes"] or 0),
+                "summary": r["summary"],
+                "meta": json.loads(r["meta_json"] or "{}"),
+                "created_at": r["created_at"],
+            }
+            for r in rows
+        ]
+
+    def get_export_record(self, project_id: str, export_id: str) -> dict[str, Any] | None:
+        """Fetch an export history row including its stored file_path for downloading."""
+
+        with self._lock:
+            r = self._conn.execute(
+                "SELECT * FROM export_history WHERE project_id = ? AND export_id = ?",
+                (project_id, export_id),
+            ).fetchone()
+        if r is None:
+            return None
+        return {
+            "export_id": r["export_id"],
+            "project_id": r["project_id"],
+            "channel": r["channel"],
+            "export_type": r["export_type"],
+            "title": r["title"],
+            "filename": r["filename"],
+            "download_url": r["download_url"],
+            "file_path": r["file_path"],
+            "size_bytes": int(r["size_bytes"] or 0),
+            "summary": r["summary"],
+            "meta": json.loads(r["meta_json"] or "{}"),
+            "created_at": r["created_at"],
+        }
 
     # --------------------------------------------------------------- Telemetry
 

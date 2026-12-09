@@ -353,6 +353,29 @@ def create_headless_handler(
                             return
                         self._serve_file_with_range(target_vid)
                         return
+                    if sub == "exports" and len(parts) == 4:
+                        self._send_json(200, {"exports": service.store.list_exports(project_id)})
+                        return
+                    if sub == "exports" and len(parts) == 6 and parts[5] == "download":
+                        rec = service.store.get_export_record(project_id, parts[4])
+                        if not rec or not rec.get("file_path"):
+                            self._send_json(404, {"error": "Export file record not found"})
+                            return
+                        target_file = Path(rec["file_path"]).resolve()
+                        allowed_roots = [exports_dir.resolve(), (service.storage_dir / project_id).resolve()]
+                        if not any(target_file.is_relative_to(r) for r in allowed_roots) or not target_file.is_file():
+                            self._send_json(404, {"error": "Exported file not found on disk"})
+                            return
+                        blob = target_file.read_bytes()
+                        mime, _ = mimetypes.guess_type(target_file.name)
+                        self.send_response(200)
+                        self._send_cors_headers()
+                        self.send_header("Content-Type", mime or "application/octet-stream")
+                        self.send_header("Content-Disposition", f'attachment; filename="{target_file.name}"')
+                        self.send_header("Content-Length", str(len(blob)))
+                        self.end_headers()
+                        self.wfile.write(blob)
+                        return
                     if sub == "export" and len(parts) == 5 and parts[4] == "download":
                         zip_file = exports_dir / f"{project_id}_bundle.zip"
                         if not zip_file.exists():
@@ -1158,27 +1181,75 @@ def create_headless_handler(
                         )
                         return
 
+                    if action == "exports":
+                        project = service.store.get_project(project_id)
+                        if project is None:
+                            self._send_json(404, {"error": f"Project not found: {project_id}"})
+                            return
+                        rec = service.store.record_export(
+                            project_id,
+                            channel=str(body.get("channel") or "all"),
+                            export_type=str(body.get("export_type") or "client_export"),
+                            title=str(body.get("title") or "渠道导出"),
+                            filename=str(body.get("filename") or ""),
+                            download_url=str(body.get("download_url") or ""),
+                            size_bytes=int(body.get("size_bytes") or 0),
+                            summary=str(body.get("summary") or ""),
+                            meta=dict(body.get("meta") or {}) if isinstance(body.get("meta"), dict) else {},
+                        )
+                        self._send_json(200, {"ok": True, "export": rec})
+                        return
+
                     if action == "export":
+                        export_id = f"exp_{uuid4().hex[:12]}"
+                        archived_zip = exports_dir / f"{project_id}_{export_id}.zip"
                         zip_file = exports_dir / f"{project_id}_bundle.zip"
+                        req_channels = body.get("channels")
                         result = export_project_zip(
                             service=service,
                             compiler=compiler,
                             project_id=project_id,
-                            out_zip_path=zip_file,
+                            out_zip_path=archived_zip,
                             theme_id=body.get("theme_id"),
-                            channels=body.get("channels"),
+                            channels=req_channels,
+                        )
+                        zip_bytes = archived_zip.read_bytes()
+                        zip_file.write_bytes(zip_bytes)
+                        rec_channel = (
+                            str(req_channels[0])
+                            if isinstance(req_channels, list) and len(req_channels) == 1
+                            else "all"
+                        )
+                        exported_chs = result.get("exported_channels", [])
+                        rec_title = (
+                            f"{rec_channel} 单渠道发布包 (.zip)"
+                            if rec_channel != "all"
+                            else "全渠道发布包 (.zip)"
+                        )
+                        rec = service.store.record_export(
+                            project_id,
+                            export_id=export_id,
+                            channel=rec_channel,
+                            export_type="channel_zip" if rec_channel != "all" else "publish_zip",
+                            title=rec_title,
+                            filename=archived_zip.name,
+                            download_url=f"/api/projects/{project_id}/exports/{export_id}/download",
+                            file_path=str(archived_zip),
+                            size_bytes=len(zip_bytes),
+                            summary=f"包含 {len(exported_chs)} 个平台 · 主题 {result.get('theme_id', '')}",
+                            meta={"exported_channels": exported_chs, "theme_id": result.get("theme_id", "")},
                         )
                         if body.get("return_binary"):
-                            blob = zip_file.read_bytes()
                             self.send_response(200)
                             self._send_cors_headers()
                             self.send_header("Content-Type", "application/zip")
-                            self.send_header("Content-Disposition", f'attachment; filename="{zip_file.name}"')
-                            self.send_header("Content-Length", str(len(blob)))
+                            self.send_header("Content-Disposition", f'attachment; filename="{archived_zip.name}"')
+                            self.send_header("Content-Length", str(len(zip_bytes)))
                             self.end_headers()
-                            self.wfile.write(blob)
+                            self.wfile.write(zip_bytes)
                             return
-                        result["download_url"] = f"/api/projects/{project_id}/export/download"
+                        result["export_record"] = rec
+                        result["download_url"] = rec["download_url"]
                         self._send_json(200, result)
                         return
 

@@ -931,6 +931,7 @@ class WorkbenchService:
             "canonical": canonical.model_dump() if canonical else None,
             "drafts": drafts,
             "ledger": [t.model_dump() for t in self.store.get_publish_ledger(project_id)],
+            "exports": self.store.list_exports(project_id),
             "privacy_entities": scan_privacy_entities(project.raw_text),
             "asr_corrections": asr_corrections,
             "channels": self.channel_specs_data.get("channels", []),

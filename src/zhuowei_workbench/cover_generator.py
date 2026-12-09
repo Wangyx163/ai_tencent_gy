@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 
 from .domain import AssetImage
 
@@ -51,18 +51,18 @@ _STYLE_PALETTE_INDEX = {
 }
 
 _STYLE_VISUAL_ANCHORS = {
-    "interview_journal": "暖杏手记纪实风（#fffdf7 暖米纸感 + #6fb794 清绿留白），意象柔和如窗台晨光与彼此陪伴，严禁医院抢救或哭泣画面",
-    "medical_briefing": "极简医学信息图风（#f4f7fb 冷白灰 + #0e7e67/#144a75 临床蓝青），扁平几何秩序感与高对比排版，严禁夸张特效药丸光晕",
-    "event_report": "明快公益新闻专题风（#f8f9fa 纯净白 + #1f4e78 品牌海蓝），优先会场纪实柔化构图与顶部/左侧整洁留白，避免廉价年会大红底",
-    "care_handbook": "清朗实用手册卡片风（#f4f7f5 暖白 + #1a6b63 青松绿），极简生活符号（温湿度计、手写记录本、床头暖灯）与减压视觉",
+    "interview_journal": "暖杏手记纪实插画风（#fffdf7 暖米纸感与 #6fb794 清绿点缀），柔和窗台晨光、植物与家庭陪伴意象，留白克制，严禁医院抢救或夸张哭泣画面",
+    "medical_briefing": "极简医学科普信息图插画风（#f4f7fb 冷白灰底 + #0e7e67/#144a75 临床蓝青色块与细腻几何线条），科学秩序感、高对比留白，严禁浮夸发光特效与药丸堆砌",
+    "event_report": "明快公益新闻专题视觉风（#f8f9fa 纯净白 + #1f4e78 品牌海蓝），温和秩序感的交流空间与柔和光影，留足干净留白区，避免廉价大红横幅",
+    "care_handbook": "清朗实用手册扁平插画风（#f4f7f5 暖白 + #1a6b63 青松绿），极简生活守护符号（床头暖灯、记录本、温湿度意象），温暖减压视觉",
 }
 
 _CHANNEL_COMPOSITION_HINTS = {
-    "website": "官网专题页 4:3 横图与移动端 3:4 适配，新闻级构图重心偏右，留出清爽标题区",
-    "wechat": "微信公众号次图/首图质感，安全区宽裕，在浅色底纹上保持标题高对比可读",
-    "xiaohongshu": "小红书 3:4 竖版信息图质感封面，顶部 35% 留出醒目大字压字区，不堆叠多余贴纸",
-    "weibo": "微博广场速览首图，单焦点明确、小屏缩略图下依然清晰可辨",
-    "douyin": "抖音竖版知识卡片封面，上下安全区充足留白，避开右侧交互区与底部字幕区",
+    "website": "官网专题视觉封面，主体重心微偏右，四周留白宽裕",
+    "wechat": "微信公众号纯净视觉封面，无边框、居中柔和构图、四边预留安全裁切区",
+    "xiaohongshu": "小红书 3:4 竖版纯净编辑插画，顶部 35% 保持浅色干净留白以便后续排版",
+    "weibo": "微博广场速览首图，单焦点主体明确，小尺寸缩略图下依然清晰可辨",
+    "douyin": "抖音竖版知识卡视觉底图，上下保留安全区，主体集中在中部视觉中心",
 }
 
 
@@ -78,13 +78,18 @@ def build_cover_prompt_parts(
     style_key = content_style if content_style in _STYLE_VISUAL_ANCHORS else "interview_journal"
     style_desc = _STYLE_VISUAL_ANCHORS[style_key]
     ch_desc = _CHANNEL_COMPOSITION_HINTS.get(channel, "多平台公益科普编辑封面，安全区留白充足")
-    style_prompt = f"{style_desc}；适配{ch_desc}（输出 4:3 横图 + 3:4 纵图一对封面）。"
+    no_text_rule = (
+        "纯画面编辑插画/摄影质感，画面内严禁出现任何文字、字母、数字、表格截图或水印。"
+        if channel in ("wechat", "website")
+        else "画面干净统一、无杂乱乱码英文水印。"
+    )
+    style_prompt = f"{style_desc}；构图：{ch_desc}。{no_text_rule}"
 
     clean_title = (title or "卓蔚宝贝专题内容").strip()[:46]
     clean_sum = (summary or "").strip()[:80]
-    content_prompt = f"为主题《{clean_title}》绘制画面：主标题突出且留白克制，传递真实可信的场景质感。"
+    content_prompt = f"围绕主题《{clean_title}》提取温和象征意象绘制单幅主视觉画面，光影柔和、细节克制。"
     if clean_sum:
-        content_prompt += f" 关键内容线索：{clean_sum}"
+        content_prompt += f" 意象线索：{clean_sum}"
 
     return {
         "style_prompt": style_prompt,
@@ -398,32 +403,35 @@ def _try_live_image_model(
     width: int,
     height: int,
     allow_live: bool = False,
-) -> bytes | None:
+) -> tuple[bytes | None, str]:
     """Optional live image API hook (prefers Seedream when allow_live=True, otherwise OpenAI image model)."""
 
     offline = os.getenv("ZHUOWEI_OFFLINE_ONLY", "").lower() in ("1", "true", "yes")
     if offline or not allow_live:
-        return None
+        return None, ""
 
+    live_errors: list[str] = []
     seedream_key = os.getenv("SEEDREAM_API_KEY", "").strip()
     if seedream_key:
-        try:
-            raw = call_seedream_image_api(
-                prompt=prompt,
-                size="2K",
-                response_format="url",
-                output_format="png",
-                background="opaque",
-                stream=False,
-                watermark=True,
-            )
-            with Image.open(io.BytesIO(raw)) as im:
-                rgb = im.convert("RGB").resize((width, height), Image.Resampling.LANCZOS)
-                out = io.BytesIO()
-                rgb.save(out, format="PNG")
-                return out.getvalue()
-        except Exception:
-            pass
+        target_size = "2048x1536" if width >= height else "1536x2048"
+        for attempt_size in (target_size, "2K"):
+            try:
+                raw = call_seedream_image_api(
+                    prompt=prompt,
+                    size=attempt_size,
+                    response_format="url",
+                    output_format="png",
+                    background="opaque",
+                    stream=False,
+                    watermark=False,
+                )
+                with Image.open(io.BytesIO(raw)) as im:
+                    fitted = ImageOps.fit(im.convert("RGB"), (width, height), method=Image.Resampling.LANCZOS)
+                    out = io.BytesIO()
+                    fitted.save(out, format="PNG")
+                    return out.getvalue(), ""
+            except Exception as exc:
+                live_errors.append(f"Seedream({attempt_size}): {exc}")
 
     image_model = os.getenv("ZHUOWEI_IMAGE_MODEL", "").strip()
     api_key = (
@@ -434,7 +442,7 @@ def _try_live_image_model(
     ).strip()
     base_url = (os.getenv("ZHUOWEI_BASE_URL") or os.getenv("OPENAI_BASE_URL") or "").strip()
     if not image_model or not api_key:
-        return None
+        return None, "; ".join(live_errors)
     try:
         from openai import OpenAI
 
@@ -445,13 +453,14 @@ def _try_live_image_model(
         if b64:
             raw = base64.b64decode(b64)
             with Image.open(io.BytesIO(raw)) as im:
-                rgb = im.convert("RGB").resize((width, height), Image.Resampling.LANCZOS)
+                fitted = ImageOps.fit(im.convert("RGB"), (width, height), method=Image.Resampling.LANCZOS)
                 out = io.BytesIO()
-                rgb.save(out, format="PNG")
-                return out.getvalue()
-    except Exception:
-        return None
-    return None
+                fitted.save(out, format="PNG")
+                return out.getvalue(), ""
+    except Exception as exc:
+        live_errors.append(f"OpenAIImage: {exc}")
+        return None, "; ".join(live_errors)
+    return None, "; ".join(live_errors)
 
 
 def generate_ai_cover_pair(
@@ -508,8 +517,17 @@ def generate_ai_cover_pair(
 
     out_assets: dict[str, dict[str, Any]] = {}
     engine = "editorial_poster"
+    live_errors: list[str] = []
     for key, w, h, fname in specs:
-        live_bytes = _try_live_image_model(prompt=used_prompt, width=w, height=h, allow_live=allow_live)
+        ratio_hint = "（横版 4:3 构图，勿拆分拼图）" if key == "landscape" else "（竖版 3:4 构图，勿拆分拼图）"
+        live_bytes, err_msg = _try_live_image_model(
+            prompt=f"{used_prompt}\n{ratio_hint}",
+            width=w,
+            height=h,
+            allow_live=allow_live,
+        )
+        if err_msg:
+            live_errors.append(err_msg)
         if live_bytes:
             blob = live_bytes
             engine = "seedream" if os.getenv("SEEDREAM_API_KEY", "").strip() else "openai_images"
@@ -548,6 +566,7 @@ def generate_ai_cover_pair(
     return {
         "ok": True,
         "engine": engine,
+        "live_error": "; ".join(live_errors),
         "style_prompt": final_style_prompt,
         "content_prompt": final_content_prompt,
         "default_style_prompt": parts["style_prompt"],

@@ -52,7 +52,7 @@ class TestWeChatAndSocialUpgrade(unittest.TestCase):
         theme_ids = {t["id"] for t in compiler.list_themes()}
         self.assertEqual(
             theme_ids,
-            {"zhuowei_warm", "cyber_zen_clean", "zhuowei_frontier", "zhuowei_story", "zhuowei_care"},
+            {"zhuowei_warm", "cyber_zen_clean", "zhuowei_frontier", "zhuowei_care"},
         )
 
         with tempfile.TemporaryDirectory() as tmp:

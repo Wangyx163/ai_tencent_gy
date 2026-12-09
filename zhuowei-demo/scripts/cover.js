@@ -11,6 +11,7 @@
 
 import { state } from "./state.js";
 import { api, imageUrl, fileToBase64 } from "./api.js";
+import { iconEl, setBtnIconLabel } from "./icons.js";
 
 export const DEFAULT_SEEDREAM_PROMPT =
   "极简手绘扁平公益科普角标贴纸，透明背景。清雅暖米与青蓝色调，细腻纸感笔触，包含柔和圆角徽章、星光、绿叶、温润心形与记录本等守护与希望意象，边缘干净利落、无杂乱英文水印，适合儿童健康科普图文卡片装饰。";
@@ -563,7 +564,10 @@ function pickImage(kind, imageId) {
   reframe(kind, imageId);
   markChanged();
   if (closePicker) closePicker();
-  renderEditor();
+  renderCoverBar();
+  if (ui.els.panel && !ui.els.panel.hidden) {
+    renderEditor();
+  }
 }
 
 function buildAssetGrid(kind) {
@@ -638,20 +642,22 @@ function buildUploadBox(kind) {
  */
 function buildAiBox(kind) {
   const box = el("div", "cv-ai");
-  const draft = state.bundle?.drafts?.[state.channel]?.payload || {};
-  const seed = draft.cover_text_suggestion || draft.title || "";
+  const ent = aiEntry();
+  const parts = defaultCoverParts();
   const ta = el("textarea", "cv-textarea");
-  ta.rows = 3;
-  ta.value = seed ? seed + "，竖构图，主体居中，上方留白给压字" : "";
-  ta.placeholder = "描述你想要的封面画面";
+  ta.rows = 4;
+  ta.value = ent.customContentPrompt
+    ? `【主风格】${ent.customStylePrompt || parts.stylePrompt}\n【本文画面】${ent.customContentPrompt}`
+    : parts.combined;
+  ta.placeholder = "描述你想要的纯视觉封面画面（自动按风格与文章主题预填，可直接微调）";
   ta.setAttribute("aria-label", "封面画面描述");
-  box.appendChild(el("span", "cv-label", "画面描述"));
+  box.appendChild(el("span", "cv-label", "AI 封面提示词（已按文章风格自动生成，可微调）"));
   box.appendChild(ta);
-  const btn = el("button", "btn btn-sm btn-primary", "生成 4 张候选");
+  const btn = el("button", "btn btn-sm btn-primary", "生成 AI 推荐封面");
   btn.type = "button";
   box.appendChild(btn);
   const grid = el("div", "cv-cands");
-  const note = el("p", "cv-help", "候选不会自动替换封面，点一张才填进去。");
+  const note = el("p", "cv-help", "生成后点击任意候选直接设为封面；不点不会替换当前封面。");
   box.append(grid, note);
   btn.addEventListener("click", () => runGenerate(kind, ta, btn, grid, note));
   return box;
@@ -660,39 +666,63 @@ function buildAiBox(kind) {
 async function runGenerate(kind, ta, btn, grid, note) {
   const prompt = ta.value.trim();
   if (!prompt) {
-    note.textContent = "先写一句描述。";
+    note.textContent = "先写一句画面描述。";
     return;
   }
+  if (!state.projectId) {
+    note.textContent = "请先打开一个项目再生成封面。";
+    return;
+  }
+  const ent = aiEntry();
   btn.disabled = true;
-  note.textContent = "正在生成…";
+  note.textContent = "正在调用生图服务绘制封面候选…";
   grid.textContent = "";
-  for (let i = 0; i < 4; i++) grid.appendChild(el("span", "cv-cand cv-cand--loading"));
+  for (let i = 0; i < 2; i++) grid.appendChild(el("span", "cv-cand cv-cand--loading"));
   try {
-    const gen = state.coverGenerate;
-    if (typeof gen !== "function") {
-      grid.textContent = "";
-      note.textContent = "生图服务还没接上。接上后这里会出 4 张候选，点一张填进封面。";
-      return;
-    }
-    const cands = (await gen(prompt, kind)) || [];
+    const res = await api.generateCovers(state.projectId, {
+      prompt,
+      channel: state.channel,
+      variant_index: ent.variantCount,
+      allow_live: true,
+    });
+    ent.variantCount += 1;
+    ent.prompt = res.prompt_used || prompt;
+    const list = (state.bundle.images = state.bundle.images || []);
+    const cands = [res.landscape, res.portrait].filter((s) => s && s.image_id);
+    cands.forEach((side) => {
+      if (!imageOf(side.image_id)) {
+        list.push({
+          image_id: side.image_id,
+          project_id: state.projectId,
+          filename: side.image_id + ".png",
+          width: side.width,
+          height: side.height,
+          scene_type: "ai_cover",
+          approval_status: "APPROVED",
+        });
+      }
+    });
+    const card = {
+      id: "aic_" + Date.now() + "_" + ent.variantCount,
+      landscape: res.landscape,
+      portrait: res.portrait,
+      activeRatio: state.channel === "wechat" || state.channel === "website" ? "landscape" : "portrait",
+    };
+    ent.cards.unshift(card);
+
     grid.textContent = "";
     cands.forEach((c) => {
-      const id = c.image_id || (c.image && c.image.image_id);
-      if (!id) return;
-      if (c.image && !imageOf(id)) {
-        state.bundle.images = state.bundle.images || [];
-        state.bundle.images.push(c.image);
-      }
       const b = el("button", "cv-cand");
       b.type = "button";
-      b.style.backgroundImage = "url(" + (c.url || imageUrl(state.projectId, id)) + ")";
-      b.setAttribute("aria-label", "用这张做封面");
-      b.addEventListener("click", () => pickImage(kind, id));
+      b.style.backgroundImage = "url(" + (c.url || imageUrl(state.projectId, c.image_id)) + ")";
+      b.title = `${c.ratio || ""} · 点击设为封面`;
+      b.setAttribute("aria-label", `用这张(${c.ratio || ""})做封面`);
+      b.addEventListener("click", () => pickImage(kind, c.image_id));
       grid.appendChild(b);
     });
     note.textContent = cands.length
-      ? "点一张填进封面；不点不会替换现在的封面。"
-      : "这次没出图，再试一次。";
+      ? `已生成 ${cands.length} 张候选（点击直接设为封面${res.live_error ? `；实时接口回退：${res.live_error}` : ""}）。`
+      : "这次没出图，请再试一次。";
   } catch (err) {
     grid.textContent = "";
     note.textContent = "生成失败：" + err.message + "。现在的封面没动，可以重试。";
@@ -763,7 +793,8 @@ function renderEditor() {
   contrastEl = null;
   if (!meta.frames.some((f) => f.id === ui.frame)) ui.frame = meta.frames[0].id;
 
-  ui.els.back.hidden = false;
+  const singleSlotOnly = state.channel === "wechat" || state.channel === "website";
+  ui.els.back.hidden = singleSlotOnly;
   ui.els.title.textContent = meta.name;
   ui.els.reset.hidden = !slot.imageId;
 
@@ -794,18 +825,18 @@ function renderEditor() {
 /* ---------------- 入口条 ---------------- */
 
 const STYLE_ANCHORS = {
-  interview_journal: "暖杏手记纪实风（#fffdf7 暖米纸感 + #6fb794 清绿留白），柔和窗台晨光与日常陪伴氛围，严禁抢救或煽情画面",
-  medical_briefing: "极简医学信息图风（#f4f7fb 冷白灰 + #0e7e67/#144a75 临床蓝青），扁平几何秩序感与高对比排版，严禁夸张特效药丸",
-  event_report: "明快公益新闻专题风（#f8f9fa 纯净白 + #1f4e78 品牌海蓝），新闻专题留白构图与现场纪实柔化质感",
-  care_handbook: "清朗实用手册卡片风（#f4f7f5 暖白 + #1a6b63 青松绿），极简生活符号（温湿度计、记录本、床头灯）减压排版",
+  interview_journal: "暖杏手记纪实插画风（#fffdf7 暖米纸感与 #6fb794 清绿点缀），柔和窗台晨光、植物与家庭陪伴意象，留白克制，严禁医院抢救或夸张哭泣画面",
+  medical_briefing: "极简医学科普信息图插画风（#f4f7fb 冷白灰底 + #0e7e67/#144a75 临床蓝青色块与细腻几何线条），科学秩序感、高对比留白，严禁浮夸发光特效与药丸堆砌",
+  event_report: "明快公益新闻专题视觉风（#f8f9fa 纯净白 + #1f4e78 品牌海蓝），温和秩序感的交流空间与柔和光影，留足干净留白区，避免廉价大红横幅",
+  care_handbook: "清朗实用手册扁平插画风（#f4f7f5 暖白 + #1a6b63 青松绿），极简生活守护符号（床头暖灯、记录本、温湿度意象），温暖减压视觉",
 };
 
 const CHANNEL_HINTS = {
-  website: "官网专题页 4:3/3:4 适配，主体居中偏右，保留干净标题区",
-  wechat: "微信公众号图文封面，安全区宽裕、浅色底纹上保持标题高对比可读",
-  xiaohongshu: "小红书 3:4 竖版信息图质感，顶部 35% 留大字压字区",
-  weibo: "微博速览首图，单焦点明确、小屏缩略图依然清晰",
-  douyin: "抖音竖版知识卡片封面，上下安全区留白充足",
+  website: "官网专题视觉封面，主体重心微偏右，四周留白宽裕",
+  wechat: "微信公众号纯净视觉封面，无边框、居中柔和构图、四边预留安全裁切区",
+  xiaohongshu: "小红书 3:4 竖版纯净编辑插画，顶部 35% 保持浅色干净留白以便后续排版",
+  weibo: "微博广场速览首图，单焦点主体明确，小尺寸缩略图下依然清晰可辨",
+  douyin: "抖音竖版知识卡视觉底图，上下保留安全区，主体集中在中部视觉中心",
 };
 
 export function defaultCoverParts() {
@@ -815,8 +846,12 @@ export function defaultCoverParts() {
   const styleKey = state.bundle?.project?.content_style || state.template || "interview_journal";
   const styleAnchor = STYLE_ANCHORS[styleKey] || STYLE_ANCHORS.interview_journal;
   const chHint = CHANNEL_HINTS[state.channel] || "多平台公益科普编辑封面，安全区留白充足";
-  const stylePrompt = `${styleAnchor}；适配${chHint}（生成 4:3 横图 + 3:4 纵图）。`;
-  const contentPrompt = `为主题《${title.slice(0, 38)}》绘制画面：主标题突出、构图克制${summary ? "。核心内容线索：" + summary.slice(0, 64) : ""}`;
+  const noTextRule =
+    state.channel === "wechat" || state.channel === "website"
+      ? "纯画面编辑插画/摄影质感，画面内严禁出现任何文字、字母、数字、表格截图或水印。"
+      : "画面干净统一、无杂乱乱码英文水印。";
+  const stylePrompt = `${styleAnchor}；构图：${chHint}。${noTextRule}`;
+  const contentPrompt = `围绕主题《${title.slice(0, 38)}》提取温和象征意象绘制单幅主视觉画面，光影柔和、细节克制。${summary ? "意象线索：" + summary.slice(0, 64) : ""}`;
   return {
     stylePrompt,
     contentPrompt,
@@ -972,18 +1007,21 @@ export function renderCoverBar() {
   }
 
   const cActs = el("div", "aicv-compact-acts");
-  const quickPick = el("button", "btn btn-sm btn-quiet", slot.imageId ? "更换封面" : "＋ 添加封面");
+  const quickPick = el("button", "btn btn-sm btn-quiet");
   quickPick.type = "button";
+  quickPick.hidden = coverBarExpanded;
+  setBtnIconLabel(quickPick, slot.imageId ? "refresh" : "plus", slot.imageId ? "更换封面" : "添加封面", { size: 13 });
   quickPick.addEventListener("click", () => {
-    openCover();
     openPicker(activeKind);
   });
-  const toggleBtn = el(
-    "button",
-    "btn btn-sm btn-quiet aicv-toggle-btn",
-    coverBarExpanded ? "收起封面工坊 ▴" : "展开封面工坊 ▾"
-  );
+  const toggleBtn = el("button", "btn btn-sm btn-quiet aicv-toggle-btn");
   toggleBtn.type = "button";
+  setBtnIconLabel(
+    toggleBtn,
+    coverBarExpanded ? "chevron-up" : "chevron-down",
+    coverBarExpanded ? "收起封面工坊" : "展开封面工坊",
+    { size: 13, iconRight: true }
+  );
   toggleBtn.setAttribute("aria-expanded", String(coverBarExpanded));
   toggleBtn.addEventListener("click", () => {
     coverBarExpanded = !coverBarExpanded;
@@ -997,10 +1035,10 @@ export function renderCoverBar() {
   expandWrap.hidden = !coverBarExpanded;
 
   const leftCol = el("div", "aicv-left");
-  const addBtn = el("button", "btn btn-sm aicv-add-pic", slot.imageId ? "更换封面图" : "＋ 添加封面图");
+  const addBtn = el("button", "btn btn-sm aicv-add-pic");
   addBtn.type = "button";
+  setBtnIconLabel(addBtn, slot.imageId ? "refresh" : "plus", slot.imageId ? "更换封面图" : "添加封面图", { size: 13 });
   addBtn.addEventListener("click", () => {
-    openCover();
     openPicker(activeKind);
   });
   leftCol.appendChild(addBtn);
@@ -1009,7 +1047,7 @@ export function renderCoverBar() {
     const spec = COVER_KINDS[activeKind].frames[0];
     thumb.style.aspectRatio = String(spec.ratio);
     thumb.style.cssText += cropStyle(slot.imageId, frameOf(activeKind, spec.id, slot.imageId));
-    thumb.title = "点击调整当前封面图";
+    thumb.title = "点击裁切或调整当前封面取景";
     thumb.addEventListener("click", () => {
       openCover();
       openEditor(activeKind);
@@ -1019,18 +1057,27 @@ export function renderCoverBar() {
 
   const box = el("div", "aicv-box");
   const head = el("div", "aicv-head");
-  head.appendChild(el("span", "aicv-title", "AI智能推荐封面"));
-  const gear = el("button", "icon-btn aicv-gear", "⚙");
+  head.appendChild(el("span", "aicv-title", "AI 智能推荐封面"));
+  const gear = el("button", "btn btn-sm btn-quiet aicv-gear");
   gear.type = "button";
-  gear.title = "设置 AI 封面提示词";
-  gear.setAttribute("aria-label", "设置 AI 封面提示词");
+  setBtnIconLabel(gear, "sliders", "编辑提示词", { size: 13 });
+  gear.title = "查看与编辑 AI 封面提示词";
+  gear.setAttribute("aria-label", "查看与编辑 AI 封面提示词");
   gear.addEventListener("click", openAiPromptModal);
   head.appendChild(gear);
   box.appendChild(head);
 
+  const activeParts = defaultCoverParts();
+  const activePromptPreview = ent.customContentPrompt || ent.contentPrompt || activeParts.contentPrompt;
+  const promptNote = el("p", "aicv-prompt-preview", `提示词：${activePromptPreview}`);
+  promptNote.title = ent.customStylePrompt
+    ? `${ent.customStylePrompt}\n${activePromptPreview}`
+    : activeParts.combined;
+  box.appendChild(promptNote);
+
   const strip = el("div", "aicv-strip");
 
-  // 第一块永远是「AI 推荐 +」触发/加载位
+  // 第一块永远是「AI 推荐」触发/加载位
   const trigger = el("button", "aicv-trigger");
   trigger.type = "button";
   trigger.disabled = ent.loading;
@@ -1040,7 +1087,7 @@ export function renderCoverBar() {
     sp.setAttribute("aria-hidden", "true");
     trigger.append(sp, el("span", "aicv-trigger-txt", "生成中…"));
   } else {
-    trigger.append(el("span", "aicv-plus", "+"), el("span", "aicv-trigger-txt", "AI 推荐 +"));
+    trigger.append(iconEl("sparkles", 18), el("span", "aicv-trigger-txt", "AI 推荐"));
   }
   trigger.addEventListener("click", () => runAiCoverGenerate());
   strip.appendChild(trigger);

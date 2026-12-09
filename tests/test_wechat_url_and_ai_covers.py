@@ -27,7 +27,8 @@ from zhuowei_workbench.xiumi_importer import (
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CONFIGS_DIR = PROJECT_ROOT / "configs"
-DEMO_ROOT = Path(r"C:\Users\25841\WorkBuddy\2026-12-05-21-13-02\zhuowei-demo")
+_REPO_DEMO = PROJECT_ROOT / "zhuowei-demo"
+DEMO_ROOT = _REPO_DEMO if _REPO_DEMO.exists() else Path(r"C:\Users\25841\WorkBuddy\2026-12-05-21-13-02\zhuowei-demo")
 
 
 class TestWeChatUrlAndAiCovers(unittest.TestCase):
@@ -124,8 +125,8 @@ class TestWeChatUrlAndAiCovers(unittest.TestCase):
 
         compiler = XiumiCompiler(CONFIGS_DIR / "xiumi_themes.json")
         self.assertEqual(compiler.list_themes()[0]["id"], "cyber_zen_clean")
-        self.assertEqual(compiler.list_themes()[0]["name"], "默认模板 · 赛博禅心极简科普")
-        self.assertEqual(compiler.style_theme_map["interview_journal"]["paired"], "zhuowei_story")
+        self.assertEqual(compiler.list_themes()[0]["name"], "默认模板")
+        self.assertEqual(compiler.style_theme_map["interview_journal"]["paired"], "")
 
     def test_api_convert_wechat_url_and_generate_ai_cover_pair(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

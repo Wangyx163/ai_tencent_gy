@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>卓蔚宝贝 · 公益内容工作台</title>
+  <title>蔚笙 WeiS · 卓蔚宝贝公益内容工作台</title>
   <meta name="description" content="把一份原始素材变成 8 个平台可直接发布的合规内容包；或把成熟文章无损转成官网网页。" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231d5b8c'/%3E%3Ctext x='16' y='22' font-size='17' text-anchor='middle' fill='%23f6f3ec' font-family='serif' font-weight='700'%3E%E5%8D%93%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f6f3ec' stroke='%231d5b8c' stroke-opacity='.25'/%3E%3Cpolygon points='15,15 6,6 4,14 13,18' fill='%231d5b8c'/%3E%3Cpolygon points='17,14 25,6 28,12 19,17' fill='%23b69bd6'/%3E%3Crect x='14.6' y='6' width='2.8' height='20' rx='1.4' fill='%231b1815'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles/tokens.css" />
   <link rel="stylesheet" href="styles/base.css" />
   <link rel="stylesheet" href="styles/components.css" />
@@ -15,8 +15,7 @@
 
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark">卓蔚宝贝</span>
-      <span class="brand-sub">公益内容工作台</span>
+      <img class="brand-logo" src="assets/weis-logo.png" alt="蔚笙 WeiS" width="125" height="30" />
     </div>
 
     <div class="topbar-spacer"></div>
@@ -24,17 +23,16 @@
     <!-- 只在审稿阶段出现：入口阶段顶栏只有品牌，不放任何切换 -->
     <div class="topbar-state" id="topState" hidden>
       <button type="button" class="btn btn-quiet btn-sm" id="swapBtn">
-        <span aria-hidden="true">←</span> 换一份素材
+        <span class="ui-ico-wrap" aria-hidden="true"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg></span>换一份素材
       </button>
-      <span class="savechip" id="saveChip" data-state="clean">
-        <span class="savechip-dot" aria-hidden="true"></span>
-        <span id="saveText">未改动</span>
-      </span>
-      <button type="button" class="btn btn-sm btn-quiet" id="saveNowBtn" title="立即保存草稿 (Ctrl+S)">立即保存</button>
+      <span class="topbar-sep" aria-hidden="true"></span>
       <div class="hist" role="group" aria-label="编辑历史">
-        <button type="button" class="icon-btn" id="undoBtn" aria-label="撤销" title="撤销 Ctrl+Z">↶</button>
-        <button type="button" class="icon-btn" id="redoBtn" aria-label="重做" title="重做 Ctrl+Shift+Z">↷</button>
+        <button type="button" class="icon-btn" id="undoBtn" aria-label="撤销" title="撤销 Ctrl+Z"><svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
+        <button type="button" class="icon-btn" id="redoBtn" aria-label="重做" title="重做 Ctrl+Shift+Z"><svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13"/></svg></button>
       </div>
+      <button type="button" class="btn btn-sm btn-quiet" id="saveNowBtn" title="立即保存草稿 (Ctrl+S)">立即保存</button>
+      <span class="topbar-sep" aria-hidden="true"></span>
+      <button type="button" class="btn btn-sm btn-quiet" id="exportHistoryBtn" title="查看本项目导出历史">导出历史 <span class="exp-hist-badge num" id="exportHistoryCount" hidden>0</span></button>
       <button type="button" class="btn btn-sm btn-primary" id="publishBtn">发布</button>
     </div>
   </header>
@@ -45,6 +43,12 @@
     <section class="home" id="home" aria-label="开始">
 
       <div class="home-head reveal reveal-1">
+        <p class="home-org">
+          <span class="home-org-dot" aria-hidden="true"></span>
+          <span class="home-org-name">卓蔚宝贝</span>
+          <span class="home-org-sep" aria-hidden="true">·</span>
+          <span class="home-org-sub">公益内容工作台</span>
+        </p>
         <h1 class="home-title">把内容交给机器，把判断留给自己</h1>
       </div>
 
@@ -78,7 +82,7 @@
         </div>
 
         <div class="drop-actions">
-          <button type="button" class="btn btn-primary" id="ingestBtn" disabled>开始成稿</button>
+          <button type="button" class="btn btn-lg btn-primary" id="ingestBtn" disabled>开始成稿</button>
           <span class="muted" id="ingestHint">先选文件或粘贴文字</span>
         </div>
         <div id="ingestProgressSlot"></div>
@@ -136,7 +140,7 @@
             <button type="button" role="tab" class="viewtab" data-view="xiumi" aria-selected="false" id="xmTab">秀米预览</button>
             <button type="button" role="tab" class="viewtab" data-view="post" aria-selected="false" id="postTab">图文预览</button>
           </div>
-          <button type="button" class="btn btn-sm btn-quiet" id="workQuickFull" title="全屏查看官网网页效果" hidden>⛶ 全屏预览</button>
+          <button type="button" class="btn btn-sm btn-quiet" id="workQuickFull" title="全屏查看官网网页效果" hidden aria-hidden="true">全屏预览</button>
         </div>
 
         <!-- 看法 1：审稿编辑（无常驻工具栏：选中文字才出格式条，块操作收进块内） -->
@@ -150,13 +154,17 @@
         <!-- 看法 2：官网预览（只在官网渠道出现：拿官网文章当别的平台的预览是误导） -->
         <div class="pane" id="paneWeb" hidden>
           <div class="pv-bar">
-            <div class="seg" id="vpSeg" role="group" aria-label="视口">
-              <button type="button" class="seg-btn" data-vp="760" aria-pressed="true">桌面</button>
-              <button type="button" class="seg-btn" data-vp="375" aria-pressed="false">手机</button>
+            <div class="pv-bar-left">
+              <div class="seg" id="vpSeg" role="group" aria-label="视口">
+                <button type="button" class="seg-btn" data-vp="760" aria-pressed="true">桌面</button>
+                <button type="button" class="seg-btn" data-vp="375" aria-pressed="false">手机</button>
+              </div>
+              <span class="pv-style" id="pvStyle"></span>
             </div>
-            <button type="button" class="btn btn-sm btn-quiet" id="webReload">刷新</button>
-            <button type="button" class="btn btn-sm btn-primary" id="workFullBtn">全屏预览</button>
-            <span class="pv-style" id="pvStyle"></span>
+            <div class="pv-bar-right">
+              <button type="button" class="btn btn-sm" id="webReload" title="刷新官网预览"><span class="ui-ico-wrap" aria-hidden="true"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></span>刷新</button>
+              <button type="button" class="btn btn-sm" id="workFullBtn" title="全屏查看官网网页效果"><span class="ui-ico-wrap" aria-hidden="true"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></span>全屏预览</button>
+            </div>
           </div>
           <div class="pv-stage" id="webStage">
             <iframe class="pv-frame" id="webFrame" title="官网效果预览"></iframe>
@@ -188,13 +196,17 @@
         <!-- 看法 4：秀米预览（只在公众号渠道出现） -->
         <div class="pane" id="paneXiumi" hidden>
           <div class="pv-bar">
-            <div class="seg" id="themeSeg" role="group" aria-label="秀米主题"></div>
-            <div class="seg" id="xmVpSeg" role="group" aria-label="手机/宽屏预览">
-              <button type="button" class="seg-btn" data-xmvp="677" aria-pressed="true">宽屏</button>
-              <button type="button" class="seg-btn" data-xmvp="414" aria-pressed="false">手机 414px</button>
+            <div class="pv-bar-left">
+              <div class="seg" id="themeSeg" role="group" aria-label="秀米主题"></div>
+              <div class="seg" id="xmVpSeg" role="group" aria-label="手机/宽屏预览">
+                <button type="button" class="seg-btn" data-xmvp="677" aria-pressed="true">宽屏</button>
+                <button type="button" class="seg-btn" data-xmvp="414" aria-pressed="false">手机 414px</button>
+              </div>
             </div>
-            <button type="button" class="btn btn-sm btn-primary" id="copyRich">一键复制并前往秀米</button>
-            <button type="button" class="btn btn-sm" id="copyMd">复制 Markdown</button>
+            <div class="pv-bar-right">
+              <button type="button" class="btn btn-sm" id="copyMd">复制 Markdown</button>
+              <button type="button" class="btn btn-sm btn-primary" id="copyRich"><span class="ui-ico-wrap" aria-hidden="true"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></span>一键复制并前往秀米</button>
+            </div>
           </div>
           <div class="xiumi-video-handoff" id="xiumiVideoHandoff" hidden></div>
           <div class="pv-stage pv-stage--xiumi" id="xmStage" data-xmvp="677">
@@ -207,22 +219,26 @@
       <!-- 右：只放需要人判断的事 -->
       <aside class="rail" id="rail" aria-label="待你拍板" data-open="false">
         <div class="rail-head">
-          <h2 class="rail-title">待你拍板</h2>
-          <div class="rail-head-acts">
-            <button type="button" class="linkish rail-checkall" id="railCheckAll" hidden>全部勾选</button>
+          <div class="rail-head-top">
+            <span class="rail-eyebrow">审校核对</span>
+            <button type="button" class="icon-btn rail-close" id="railCloseBtn" aria-label="收起待拍板栏"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+          </div>
+          <div class="rail-title-row">
+            <h2 class="rail-title">待你拍板</h2>
             <span class="rail-count num" id="railCount">0</span>
-            <button type="button" class="icon-btn rail-close" id="railCloseBtn" aria-label="收起待拍板栏">✕</button>
+          </div>
+          <div class="rail-bar" id="railBar" hidden>
+            <div class="rail-prog" aria-hidden="true"><span class="rail-prog-fill" id="railProgFill"></span></div>
+            <button type="button" class="btn btn-sm btn-quiet rail-checkall" id="railCheckAll">一键拍板</button>
           </div>
         </div>
         <p class="rail-lede" id="railLede"></p>
         <div class="decisions" id="decisions"></div>
 
-        <div class="rail-brief" id="railBrief" hidden></div>
-
         <div class="done-box" id="doneBox" hidden>
           <button type="button" class="done-summary" id="doneToggle" aria-expanded="false">
             <span>自动预处理记录（语音纠偏 / 脱敏）</span>
-            <span aria-hidden="true" id="doneChev">＋</span>
+            <span class="ui-ico-wrap" aria-hidden="true" id="doneChev"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
           </button>
           <div class="done-list" id="doneList" hidden></div>
         </div>
@@ -236,7 +252,7 @@
     <!-- ======================= 成熟文章直转网页 ======================= -->
     <section class="conv" id="conv" aria-label="成熟文章直转网页" hidden>
       <div class="conv-head">
-        <button type="button" class="linkish" id="convBack">← 返回</button>
+        <button type="button" class="btn btn-sm btn-quiet conv-back-btn" id="convBack"><span class="ui-ico-wrap" aria-hidden="true"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg></span>返回</button>
         <h1 class="conv-title">成熟文章直转官网网页</h1>
         <p class="conv-lede">措辞、层级、列表、表格、配图与图注位置一律保留，不做改写。</p>
       </div>
@@ -275,7 +291,7 @@
         </div>
 
         <div class="b-actions" id="convActions">
-          <button type="button" class="btn btn-primary" id="convertBtn" disabled>转成网页</button>
+          <button type="button" class="btn btn-lg btn-primary" id="convertBtn" disabled>转成网页</button>
           <label class="check">
             <input type="checkbox" id="dlRemote" checked />
             <span>把微信防盗链图片本地化</span>
@@ -311,7 +327,7 @@
   <!-- ======================= 全屏覆盖网页预览（无框套框 / 无双滚动条） ======================= -->
   <div class="webfull-modal" id="webFullModal" role="dialog" aria-modal="true" aria-labelledby="webFullTitle" hidden>
     <header class="webfull-bar">
-      <button type="button" class="btn btn-sm btn-quiet" id="webFullClose">← 返回</button>
+      <button type="button" class="btn btn-sm btn-quiet" id="webFullClose"><span class="ui-ico-wrap" aria-hidden="true"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg></span>返回</button>
       <span class="webfull-title" id="webFullTitle">官网网页预览</span>
       <div class="seg" id="bVpSeg" role="group" aria-label="视口">
         <button type="button" class="seg-btn" data-vp="760" aria-pressed="true">桌面</button>
@@ -331,13 +347,29 @@
   <aside class="pubdrawer" id="pubDrawer" role="dialog" aria-modal="true" aria-labelledby="pubTitle" hidden>
     <div class="pub-head">
       <h2 class="pub-title" id="pubTitle">发布</h2>
-      <button type="button" class="icon-btn" id="pubClose" aria-label="关闭">✕</button>
+      <button type="button" class="icon-btn" id="pubClose" aria-label="关闭"><svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
     </div>
     <p class="pub-lede" id="pubLede"></p>
     <div class="pub-rows" id="ledgerRows"></div>
     <div class="pub-foot">
       <button type="button" class="btn btn-primary" id="exportBtn">导出发布包</button>
+      <button type="button" class="btn btn-sm btn-quiet" id="pubToHistoryBtn">导出历史</button>
       <span class="muted" id="exportHint"></span>
+    </div>
+  </aside>
+
+  <!-- ======================= 导出历史抽屉 ======================= -->
+  <div class="sheetmask" id="expHistMask" hidden></div>
+  <aside class="pubdrawer" id="expHistDrawer" role="dialog" aria-modal="true" aria-labelledby="expHistTitle" hidden>
+    <div class="pub-head">
+      <h2 class="pub-title" id="expHistTitle">导出历史</h2>
+      <button type="button" class="icon-btn" id="expHistClose" aria-label="关闭"><svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    </div>
+    <p class="pub-lede" id="expHistLede">仅显示本项目已实际执行过的导出与交付记录。</p>
+    <div class="exphist-list" id="expHistList"></div>
+    <div class="pub-foot">
+      <button type="button" class="btn btn-sm btn-quiet" id="expHistToPubBtn">前往发布导出</button>
+      <span class="muted" id="expHistFootNote"></span>
     </div>
   </aside>
 
@@ -349,7 +381,7 @@
       <h2 class="cv-title" id="cvTitle">封面</h2>
       <span class="cv-spacer"></span>
       <button type="button" class="btn btn-sm btn-quiet" id="cvReset" hidden>恢复默认取景</button>
-      <button type="button" class="icon-btn" id="cvClose" aria-label="关闭">✕</button>
+      <button type="button" class="icon-btn" id="cvClose" aria-label="关闭"><svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
     </div>
     <div class="cv-body" id="cvBody"></div>
   </div>
@@ -390,7 +422,7 @@
   <div class="pop pop--form aiprompt-modal" id="aiPromptModal" role="dialog" aria-modal="true" aria-labelledby="aiPromptTitle" hidden>
     <div class="aiprompt-head">
       <h3 class="cv-title" id="aiPromptTitle">AI 封面生成提示词</h3>
-      <button type="button" class="icon-btn" id="aiPromptClose" aria-label="关闭">✕</button>
+      <button type="button" class="icon-btn" id="aiPromptClose" aria-label="关闭"><svg class="ui-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
     </div>
     <p class="aiprompt-sub">两段式封面提示词（输出 4:3 横图 + 3:4 纵图）：第一段锚定内容风格与平台版式，第二段匹配本文核心画面。</p>
     <label class="field">
@@ -429,7 +461,7 @@
   <div class="pop pop--list" id="projPop" role="dialog" aria-label="全部项目" hidden>
     <div class="pop-head">
       <p class="pop-title">全部项目</p>
-      <button type="button" class="icon-btn pop-close" id="projPopClose" aria-label="关闭">✕</button>
+      <button type="button" class="icon-btn pop-close" id="projPopClose" aria-label="关闭"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
     </div>
     <div class="pop-scroll" id="projList" tabindex="0"></div>
   </div>

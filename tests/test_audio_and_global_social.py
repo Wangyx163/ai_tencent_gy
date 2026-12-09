@@ -180,5 +180,105 @@ class AudioAndGlobalSocialTests(unittest.TestCase):
                 store.close()
 
 
+class ExportHistoryAndThemeNamesTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._orig_offline = os.environ.get("ZHUOWEI_OFFLINE_ONLY")
+        os.environ["ZHUOWEI_OFFLINE_ONLY"] = "1"
+
+    def tearDown(self) -> None:
+        if self._orig_offline is None:
+            os.environ.pop("ZHUOWEI_OFFLINE_ONLY", None)
+        else:
+            os.environ["ZHUOWEI_OFFLINE_ONLY"] = self._orig_offline
+
+    def test_theme_list_and_persistent_export_history_api(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            store = WorkbenchStore(tmp_dir / "exp.sqlite3")
+            guardrails = PromptGuardrailStore(ROOT / "configs" / "prompt_guardrails.json")
+            service = WorkbenchService(
+                store=store,
+                configs_dir=ROOT / "configs",
+                storage_dir=tmp_dir / "storage",
+                model_client=OfflineDeterministicModelClient(guardrails),
+            )
+            compiler = XiumiCompiler(ROOT / "configs" / "xiumi_themes.json")
+            proj = service.create_project(name="导出历史测试", input_mode="confirmed", content_style="medical_briefing")
+            service.ingest_from_files_or_text(
+                proj.project_id,
+                raw_title="Dravet 前沿药物进展",
+                raw_text="一项研究评估了 SCN1A 基因修饰治疗对发作频率的影响，团队整理了多维度随访数据。",
+            )
+            service.build_canonical_article(proj.project_id)
+            service.generate_channel_drafts(proj.project_id, channels=["website", "wechat", "xiaohongshu"])
+
+            server = run_server(service=service, compiler=compiler, exports_dir=tmp_dir / "exports", port=0)
+            host, port = server.server_address
+            th = threading.Thread(target=server.serve_forever, daemon=True)
+            th.start()
+            try:
+                base = f"http://{host}:{port}"
+                with urllib.request.urlopen(f"{base}/api/health", timeout=10) as resp:
+                    health = json.loads(resp.read().decode("utf-8"))
+                theme_names = {t["id"]: t["name"] for t in health["themes"]}
+                self.assertEqual(theme_names["cyber_zen_clean"], "默认模板")
+                self.assertEqual(theme_names["zhuowei_frontier"], "前沿进展")
+                self.assertEqual(theme_names["zhuowei_warm"], "卓蔚公益活动模板")
+                self.assertEqual(theme_names["zhuowei_care"], "卓蔚照护科普模板")
+                self.assertNotIn("zhuowei_story", theme_names)
+
+                # Initially no exports
+                with urllib.request.urlopen(f"{base}/api/projects/{proj.project_id}/exports", timeout=10) as resp:
+                    empty_hist = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(empty_hist["exports"], [])
+
+                # Server ZIP export automatically creates history entry + downloadable archive
+                req_exp = urllib.request.Request(
+                    f"{base}/api/projects/{proj.project_id}/export",
+                    data=json.dumps({"channels": ["wechat"]}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req_exp, timeout=15) as resp:
+                    exp_res = json.loads(resp.read().decode("utf-8"))
+                self.assertIn("export_record", exp_res)
+                rec = exp_res["export_record"]
+                self.assertEqual(rec["channel"], "wechat")
+                self.assertEqual(rec["export_type"], "channel_zip")
+                dl_url = f"{base}{rec['download_url']}"
+                with urllib.request.urlopen(dl_url, timeout=10) as dl_resp:
+                    self.assertEqual(dl_resp.status, 200)
+                    zip_blob = dl_resp.read()
+                self.assertTrue(zip_blob.startswith(b"PK"))
+
+                # Client-side channel export recording endpoint
+                req_cli = urllib.request.Request(
+                    f"{base}/api/projects/{proj.project_id}/exports",
+                    data=json.dumps({
+                        "channel": "xiaohongshu",
+                        "export_type": "xhs_cards_zip",
+                        "title": "小红书图文成套包 (.zip)",
+                        "filename": "demo_xhs.zip",
+                        "summary": "包含 4 张 1080×1440 PNG",
+                    }).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req_cli, timeout=10) as resp:
+                    cli_res = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(cli_res["ok"])
+
+                # Bundle + /exports both return newest-first
+                with urllib.request.urlopen(f"{base}/api/projects/{proj.project_id}", timeout=10) as resp:
+                    bundle = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(len(bundle["exports"]), 2)
+                self.assertEqual(bundle["exports"][0]["channel"], "xiaohongshu")
+                self.assertEqual(bundle["exports"][1]["channel"], "wechat")
+            finally:
+                server.shutdown()
+                server.server_close()
+                store.close()
+
+
 if __name__ == "__main__":
     unittest.main()

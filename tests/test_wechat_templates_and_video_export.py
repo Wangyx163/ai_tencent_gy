@@ -32,7 +32,7 @@ class TestWeChatTemplatesAndVideoExport(unittest.TestCase):
     def test_five_themes_exact_cloning_and_style_theme_map(self) -> None:
         compiler = XiumiCompiler(CONFIGS_DIR / "xiumi_themes.json")
         self.assertEqual(compiler.style_theme_map["medical_briefing"]["paired"], "zhuowei_frontier")
-        self.assertEqual(compiler.style_theme_map["interview_journal"]["paired"], "zhuowei_story")
+        self.assertEqual(compiler.style_theme_map["interview_journal"]["paired"], "")
         self.assertEqual(compiler.style_theme_map["event_report"]["paired"], "zhuowei_warm")
         self.assertEqual(compiler.style_theme_map["care_handbook"]["paired"], "zhuowei_care")
 

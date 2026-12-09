@@ -9,10 +9,11 @@ import { api, fileToText } from "./api.js";
 import { state, decisionKey, WEB_STYLES } from "./state.js";
 import { initEditor, setDraft, flush, isDirty, save, locateBlockByText } from "./editor.js";
 import { initWebPreview, initXiumiPreview, loadWeb, loadXiumi, fillThemeSeg, initFullscreenWeb, openFullscreenWeb, resetPreviewCache } from "./preview.js";
-import { initPostPreview, renderPost } from "./postview.js";
+import { initPostPreview, renderPost, exportChannelAssets } from "./postview.js";
 import { initConvert } from "./pathb.js";
 import { initCover, resetCover, renderCoverBar, ensureAutoAiCoverForPreview } from "./cover.js";
 import { liveProgress } from "./progress.js";
+import { iconSvg, setBtnIconLabel } from "./icons.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -44,7 +45,7 @@ function hideToast() {
 /* ---------------- 保存状态 ---------------- */
 function setSaveState(kind, msg) {
   const chip = $("#saveChip");
-  chip.dataset.state = kind;
+  if (chip) chip.dataset.state = kind;
   const label = {
     clean: "未改动",
     dirty: "有改动",
@@ -52,11 +53,22 @@ function setSaveState(kind, msg) {
     saved: "已保存",
     error: "保存失败",
   }[kind] || kind;
-  $("#saveText").textContent = kind === "error" && msg ? `${label}：${msg}` : label;
+  const saveText = $("#saveText");
+  if (saveText) saveText.textContent = kind === "error" && msg ? `${label}：${msg}` : label;
   const saveNowBtn = $("#saveNowBtn");
   if (saveNowBtn) {
     saveNowBtn.disabled = kind === "saving";
     saveNowBtn.dataset.dirty = String(kind === "dirty" || kind === "error");
+    saveNowBtn.textContent =
+      kind === "saving"
+        ? "保存中…"
+        : kind === "dirty"
+        ? "有改动 · 保存"
+        : kind === "error"
+        ? "保存失败 · 重试"
+        : kind === "saved"
+        ? "已保存"
+        : "立即保存";
   }
 }
 
@@ -105,13 +117,22 @@ async function boot() {
         showImport: false,
         downloadLabel: "下载网页 HTML",
         onDownload: () => {
+          const filename = `${(res.title || "官网网页").slice(0, 36)}.html`;
           const blob = new Blob([html], { type: "text/html;charset=utf-8" });
           const a = document.createElement("a");
           a.href = URL.createObjectURL(blob);
-          a.download = `${(res.title || "官网网页").slice(0, 36)}.html`;
+          a.download = filename;
           a.click();
           URL.revokeObjectURL(a.href);
           toast("已下载官网 HTML");
+          logExportRecord({
+            channel: "website",
+            export_type: "website_html",
+            title: "官网文章网页 (.html)",
+            filename,
+            size_bytes: html.length,
+            summary: `内容风格 ${state.template}`,
+          });
         },
       });
     } catch (err) {
@@ -129,6 +150,7 @@ async function boot() {
     copyMd: $("#copyMd"),
     note: $("#xmNote"),
     toast,
+    onExport: logExportRecord,
   });
   initPostPreview({
     stage: $("#postStage"),
@@ -145,6 +167,7 @@ async function boot() {
     xhsPhotoModal: $("#xhsPhotoModal"),
     postWrap: $("#postWrap"),
     toast,
+    onExport: logExportRecord,
   });
   initCover({
     bar: $("#coverBar"),
@@ -199,6 +222,7 @@ function setScreen(screen) {
   if (fab) fab.hidden = screen !== "work";
   if (screen !== "work") {
     closePublish();
+    closeExportHistory();
     setRailDrawerOpen(false);
   }
   window.scrollTo(0, 0);
@@ -258,7 +282,8 @@ function bindRailControls() {
         state.decisions[decisionKey(state.projectId, state.channel, t)] = nextVal;
       });
       renderRail();
-      toast(nextVal ? "已勾选本渠道全部待拍板项" : "已取消全部勾选");
+      renderPublish();
+      toast(nextVal ? "已一键拍板本渠道全部核对项" : "已撤销本渠道全部拍板");
     });
   }
 }
@@ -673,13 +698,20 @@ async function openBundle(bundle, channel) {
   syncStyleSeg();
 
   const styleMap = state.health?.style_theme_map?.[state.template] || {};
-  state.theme = bundle.project?.preferred_xiumi_theme || styleMap.default || "cyber_zen_clean";
+  const visibleThemeIds = new Set((state.health?.themes || []).map((t) => t.id));
+  let initialTheme = bundle.project?.preferred_xiumi_theme || styleMap.default || "cyber_zen_clean";
+  if (visibleThemeIds.size && !visibleThemeIds.has(initialTheme)) {
+    initialTheme = visibleThemeIds.has(styleMap.default) ? styleMap.default : "cyber_zen_clean";
+  }
+  state.theme = initialTheme;
   fillThemeSeg($("#themeSeg"), state.health?.themes || [], state.theme, styleMap.paired || "");
 
+  state.bundle.exports = Array.isArray(bundle.exports) ? bundle.exports : [];
   resetCover();
   renderChannels();
   loadChannel(state.channel);
   renderPublish();
+  syncExportHistoryBadge();
   setScreen("work");
 }
 
@@ -689,7 +721,10 @@ function syncStyleSeg() {
   });
   const cur = WEB_STYLES.find((s) => s.id === state.template);
   const pv = $("#pvStyle");
-  if (pv && cur) pv.textContent = `内容风格：${cur.name}（在入口页切换）`;
+  if (pv && cur) {
+    pv.textContent = `风格 · ${cur.name}`;
+    pv.title = "可在入口页切换内容风格";
+  }
 }
 
 /* ---------------- 左：平台列表 ---------------- */
@@ -903,6 +938,7 @@ const PREVIEW_BY_CHANNEL = {
   xiaohongshu: "post",
   weibo: "post",
   douyin: "post",
+  x_twitter: "post",
   instagram: "post",
   tiktok: "post",
 };
@@ -920,17 +956,18 @@ function setView(view) {
   $("#paneWeb").hidden = view !== "web";
   $("#paneXiumi").hidden = view !== "xiumi";
   $("#panePost").hidden = view !== "post";
+  if (view !== "post") {
+    $("#panePost")?.querySelectorAll("audio").forEach((a) => a.pause());
+  }
 
-  // 仅官网频道展示全屏官网预览；小红书/抖音/Instagram/TikTok 由各自的视觉工作台原生控制首图与排版
+  // 全屏预览唯一入口收口在官网工具栏右侧 #workFullBtn；顶部保留 hidden 兼容钩子
   const qFull = $("#workQuickFull");
-  if (qFull) qFull.hidden = !state.projectId || state.channel !== "website";
+  if (qFull) qFull.hidden = true;
   const coverBar = $("#coverBar");
   if (coverBar) {
-    const noGenericCover = ["xiaohongshu", "douyin", "instagram", "tiktok"].includes(state.channel);
     const showCover =
-      view !== "edit" &&
-      !noGenericCover &&
-      (view === "web" || view === "xiumi" || view === "post");
+      (state.channel === "website" && view === "web") ||
+      (state.channel === "wechat" && view === "xiumi");
     coverBar.hidden = !showCover;
     if (showCover) {
       renderCoverBar();
@@ -1038,8 +1075,9 @@ function renderDecisionLists(flags) {
     const lbl = document.createElement("span");
     lbl.textContent = `已核准（${doneFlags.length} 项）`;
     const chev = document.createElement("span");
+    chev.className = "ui-ico-wrap";
     chev.setAttribute("aria-hidden", "true");
-    chev.textContent = railResolvedOpen ? "－" : "＋";
+    chev.innerHTML = iconSvg(railResolvedOpen ? "chevron-up" : "chevron-down", 13);
     toggleBtn.append(lbl, chev);
 
     const listEl = document.createElement("div");
@@ -1051,7 +1089,7 @@ function renderDecisionLists(flags) {
       railResolvedOpen = !railResolvedOpen;
       listEl.hidden = !railResolvedOpen;
       toggleBtn.setAttribute("aria-expanded", String(railResolvedOpen));
-      chev.textContent = railResolvedOpen ? "－" : "＋";
+      chev.innerHTML = iconSvg(railResolvedOpen ? "chevron-up" : "chevron-down", 13);
     });
 
     resWrap.append(toggleBtn, listEl);
@@ -1089,180 +1127,19 @@ function renderRail() {
   });
 
   const toggle = $("#doneToggle");
+  if ($("#doneChev")) $("#doneChev").innerHTML = iconSvg(list.hidden ? "chevron-down" : "chevron-up", 14);
   toggle.onclick = () => {
     const open2 = list.hidden;
     list.hidden = !open2;
     toggle.setAttribute("aria-expanded", String(open2));
-    $("#doneChev").textContent = open2 ? "－" : "＋";
+    $("#doneChev").innerHTML = iconSvg(open2 ? "chevron-up" : "chevron-down", 14);
   };
 
-  // 右栏：策略拆解与自动护盾（适配 X 等无独立图文面板的渠道，及全局速览）
-  const briefBox = $("#railBrief");
-  if (briefBox) {
-    const brief = ver?.payload?.strategy_brief;
-    briefBox.textContent = "";
-    if (brief && (brief.reference_title || (brief.auto_shields || []).length)) {
-      briefBox.hidden = false;
-      const card = document.createElement("div");
-      card.className = "brief-card brief-card--rail";
-      const head = document.createElement("div");
-      head.className = "brief-head";
-      const titleEl = document.createElement("span");
-      titleEl.className = "brief-title";
-      titleEl.textContent = "方案拆解 & 护盾";
-      head.appendChild(titleEl);
-      if (brief.format_tag) {
-        const tag = document.createElement("span");
-        tag.className = "brief-tag";
-        tag.textContent = brief.format_tag;
-        head.appendChild(tag);
-      }
-      card.appendChild(head);
-
-      if (brief.reference_title) {
-        const r = document.createElement("p");
-        r.className = "brief-row";
-        const st = document.createElement("strong");
-        st.textContent = "标杆：";
-        r.append(st, document.createTextNode(brief.reference_title));
-        if (brief.reference_url) {
-          const a = document.createElement("a");
-          a.className = "insp-link brief-ext";
-          a.href = brief.reference_url;
-          a.target = "_blank";
-          a.rel = "noopener noreferrer";
-          a.textContent = "原帖 ↗";
-          r.append(" ", a);
-        }
-        card.appendChild(r);
-      }
-      if (brief.hook_rationale) {
-        const hk = document.createElement("p");
-        hk.className = "brief-row";
-        const st = document.createElement("strong");
-        st.textContent = "切入：";
-        hk.append(st, document.createTextNode(brief.hook_rationale));
-        card.appendChild(hk);
-      }
-      const shields = Array.isArray(brief.auto_shields) ? brief.auto_shields : [];
-      if (shields.length) {
-        const sw = document.createElement("div");
-        sw.className = "brief-shields";
-        shields.forEach((s) => {
-          const sp = document.createElement("span");
-          sp.className = "brief-shield";
-          sp.textContent = `✓ ${s}`;
-          sw.appendChild(sp);
-        });
-        card.appendChild(sw);
-      }
-      briefBox.appendChild(card);
-    } else {
-      briefBox.hidden = true;
-    }
-  }
-
-  // 右栏：X (Twitter) 标杆参考案例库（含规划中「按此参考一键重写」设计按钮）
+  // X 已有中栏独立工作台（含标杆参考库），右栏保持干净审校核对清单
   const inspRail = $("#railInsp");
   if (inspRail) {
     inspRail.textContent = "";
-    if (state.channel !== "x_twitter") {
-      inspRail.hidden = true;
-    } else {
-      inspRail.hidden = false;
-      const head = document.createElement("p");
-      head.className = "chk-title";
-      head.textContent = "X 标杆参考库";
-      inspRail.appendChild(head);
-      const listEl = document.createElement("div");
-      listEl.className = "insp-list";
-      listEl.textContent = "加载参考案例中…";
-      inspRail.appendChild(listEl);
-
-      const paintRailInsp = (items) => {
-        if (state.channel !== "x_twitter") return;
-        listEl.textContent = "";
-        const filtered = (items || []).filter((it) => it.channel === "x_twitter");
-        if (!filtered.length) {
-          listEl.textContent = "暂无参考案例";
-          return;
-        }
-        filtered.forEach((it) => {
-          const row = document.createElement("div");
-          row.className = "insp-card";
-          const top = document.createElement("div");
-          top.className = "insp-head";
-          const left = document.createElement("div");
-          left.className = "insp-badges";
-          const per = document.createElement("span");
-          per.className = "insp-persona";
-          per.textContent = it.persona;
-          left.appendChild(per);
-          if (it.format_tag || it.metrics_badge) {
-            const bd = document.createElement("span");
-            bd.className = "insp-badge";
-            bd.textContent = it.metrics_badge || it.format_tag;
-            left.appendChild(bd);
-          }
-          top.appendChild(left);
-          if (it.url) {
-            const lk = document.createElement("a");
-            lk.className = "insp-link";
-            lk.href = it.url;
-            lk.target = "_blank";
-            lk.rel = "noopener noreferrer";
-            lk.textContent = "原帖 ↗";
-            top.appendChild(lk);
-          }
-          row.appendChild(top);
-
-          const ttl = document.createElement("p");
-          ttl.className = "insp-title";
-          ttl.textContent = it.title;
-          const hk = document.createElement("p");
-          hk.className = "insp-meta";
-          hk.textContent = `钩子：${it.hook_formula}`;
-          row.append(ttl, hk);
-
-          if (it.neg_pitfall) {
-            const pf = document.createElement("p");
-            pf.className = "insp-meta insp-meta--warn";
-            pf.textContent = `避坑：${it.neg_pitfall}`;
-            row.appendChild(pf);
-          }
-
-          const acts = document.createElement("div");
-          acts.className = "insp-actions";
-          const rwBtn = document.createElement("button");
-          rwBtn.type = "button";
-          rwBtn.className = "btn btn-sm insp-rewrite";
-          rwBtn.title = "功能规划中：后续将支持按选定标杆一键重构本渠道方案";
-          const soon = document.createElement("span");
-          soon.className = "insp-soon";
-          soon.textContent = "规划中";
-          rwBtn.append(document.createTextNode("按此参考一键重写"), soon);
-          rwBtn.addEventListener("click", () => {
-            toast("「按此参考一键重写」功能规划中——当前初稿已默认融合本渠道实证标杆与合规避坑");
-          });
-          acts.appendChild(rwBtn);
-          row.appendChild(acts);
-          listEl.appendChild(row);
-        });
-      };
-
-      if (railInspirationsCache) {
-        paintRailInsp(railInspirationsCache);
-      } else {
-        api.inspirations("x_twitter")
-          .then((res) => {
-            railInspirationsCache = res.inspirations || [];
-            paintRailInsp(railInspirationsCache);
-          })
-          .catch(() => {
-            listEl.textContent = "参考库暂时不可用";
-          });
-      }
-    }
+    inspRail.hidden = true;
   }
 }
 
@@ -1273,13 +1150,20 @@ function updateRailState(flags) {
   lastRailOpenCount.set(chKey, open);
 
   const count = $("#railCount");
-  count.textContent = open > 0 ? `待核 ${open} 项` : "已核准 ✓";
+  count.textContent = open > 0 ? `待核 ${open} 项` : "已核准";
   count.dataset.zero = String(open === 0);
 
+  const railBar = $("#railBar");
+  const railProgFill = $("#railProgFill");
   const checkAllBtn = $("#railCheckAll");
+  if (railBar) railBar.hidden = flags.length === 0;
+  if (railProgFill) {
+    const pct = flags.length ? Math.round(((flags.length - open) / flags.length) * 100) : 100;
+    railProgFill.style.width = `${pct}%`;
+  }
   if (checkAllBtn) {
     checkAllBtn.hidden = flags.length === 0;
-    checkAllBtn.textContent = open > 0 ? "全部勾选" : "取消全选";
+    setBtnIconLabel(checkAllBtn, open > 0 ? "check" : "undo", open > 0 ? "一键拍板" : "撤销拍板", { size: 13 });
   }
 
   const fabCount = $("#railFabCount");
@@ -1313,13 +1197,179 @@ function updateRailState(flags) {
   }
 }
 
-/* ---------------- 发布层（独立于审稿） ---------------- */
+/* ---------------- 发布层 & 导出历史 ---------------- */
+const EXPORT_TYPE_LABELS = {
+  publish_zip: "全渠道发布包 (.zip)",
+  channel_zip: "单渠道发布包 (.zip)",
+  xiumi_rich_copy: "秀米富文本复制",
+  wechat_markdown: "公众号 Markdown",
+  wechat_video: "公众号原文视频",
+  website_html: "官网网页 HTML",
+  xhs_card_png: "小红书单页 PNG",
+  xhs_cards_zip: "小红书图文套包 (.zip)",
+  ig_card_png: "Instagram 单页 PNG",
+  ig_carousel_zip: "Instagram 轮播包 (.zip)",
+  reel_bundle_zip: "短视频 9:16 视觉包 (.zip)",
+  audio_voiceover: "情感配音音频",
+  srt_subtitles: "时间轴字幕 (.srt)",
+};
+
+function triggerDownload(url, filename = "") {
+  if (!url) return;
+  const a = document.createElement("a");
+  a.href = url;
+  if (filename) a.download = filename;
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+function formatSize(bytes) {
+  const n = Number(bytes || 0);
+  if (!n) return "";
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function channelDisplayName(channelId) {
+  if (!channelId || channelId === "all") return "全平台合集";
+  const spec = (state.specs?.channels || []).find((c) => c.id === channelId);
+  return spec ? shortName(spec) : channelId;
+}
+
+function syncExportHistoryBadge() {
+  const badge = $("#exportHistoryCount");
+  if (!badge) return;
+  const count = (state.bundle?.exports || []).length;
+  badge.hidden = count === 0;
+  badge.textContent = String(count);
+}
+
+async function logExportRecord(entry) {
+  const pid = state.projectId;
+  if (!pid || !entry) return;
+  try {
+    const res = await api.recordExport(pid, entry);
+    if (res?.export && state.projectId === pid && state.bundle) {
+      const list = Array.isArray(state.bundle.exports) ? state.bundle.exports : [];
+      state.bundle.exports = [res.export, ...list];
+      syncExportHistoryBadge();
+      if (!$("#expHistDrawer")?.hidden) renderExportHistory();
+    }
+  } catch (_) {
+    /* 记录导出历史不阻塞下载 */
+  }
+}
+
+function renderExportHistory() {
+  const listEl = $("#expHistList");
+  const footNote = $("#expHistFootNote");
+  if (!listEl) return;
+  const items = state.bundle?.exports || [];
+  listEl.textContent = "";
+  if (footNote) {
+    footNote.textContent = items.length ? `累计 ${items.length} 条导出记录` : "暂无导出记录";
+  }
+
+  if (!items.length) {
+    const empty = document.createElement("div");
+    empty.className = "exphist-empty";
+    empty.textContent = "目前还没有导出记录。只有当你在工作台、预览页或发布抽屉真正执行「导出 / 下载 / 复制到秀米」之后，记录才会出现在这里。";
+    listEl.appendChild(empty);
+    return;
+  }
+
+  items.forEach((rec) => {
+    const card = document.createElement("div");
+    card.className = "exphist-item";
+
+    const head = document.createElement("div");
+    head.className = "exphist-head";
+    const chPill = document.createElement("span");
+    chPill.className = "exphist-chan";
+    chPill.textContent = channelDisplayName(rec.channel);
+    const timeEl = document.createElement("span");
+    timeEl.className = "exphist-time num";
+    timeEl.textContent = String(rec.created_at || "").slice(0, 19).replace("T", " ");
+    head.append(chPill, timeEl);
+
+    const titleEl = document.createElement("p");
+    titleEl.className = "exphist-title";
+    titleEl.textContent = rec.title || EXPORT_TYPE_LABELS[rec.export_type] || rec.export_type;
+
+    const metaParts = [EXPORT_TYPE_LABELS[rec.export_type] || rec.export_type];
+    if (rec.filename) metaParts.push(rec.filename);
+    const sz = formatSize(rec.size_bytes);
+    if (sz) metaParts.push(sz);
+    if (rec.summary) metaParts.push(rec.summary);
+
+    const metaEl = document.createElement("p");
+    metaEl.className = "exphist-meta";
+    metaEl.textContent = metaParts.join(" · ");
+
+    card.append(head, titleEl, metaEl);
+
+    if (rec.download_url) {
+      const foot = document.createElement("div");
+      foot.className = "exphist-foot";
+      const dl = document.createElement("button");
+      dl.type = "button";
+      dl.className = "btn btn-sm btn-quiet";
+      dl.textContent = "重新下载";
+      dl.addEventListener("click", () => {
+        triggerDownload(rec.download_url, rec.filename || "");
+        toast(`已重新触发下载：${rec.filename || rec.title}`);
+      });
+      foot.appendChild(dl);
+      card.appendChild(foot);
+    }
+
+    listEl.appendChild(card);
+  });
+}
+
+async function openExportHistory() {
+  closePublish();
+  if (state.projectId) {
+    try {
+      const res = await api.exports(state.projectId);
+      if (state.bundle && Array.isArray(res?.exports)) {
+        state.bundle.exports = res.exports;
+        syncExportHistoryBadge();
+      }
+    } catch (_) {
+      /* 使用本地缓存 */
+    }
+  }
+  renderExportHistory();
+  $("#expHistMask").hidden = false;
+  $("#expHistDrawer").hidden = false;
+  $("#expHistClose").focus();
+}
+
+function closeExportHistory() {
+  if ($("#expHistMask")) $("#expHistMask").hidden = true;
+  if ($("#expHistDrawer")) $("#expHistDrawer").hidden = true;
+}
+
 function bindPublish() {
   $("#publishBtn").addEventListener("click", () => openPublish());
   $("#pubClose").addEventListener("click", closePublish);
   $("#pubMask").addEventListener("click", closePublish);
+  $("#exportHistoryBtn")?.addEventListener("click", () => openExportHistory());
+  $("#expHistClose")?.addEventListener("click", closeExportHistory);
+  $("#expHistMask")?.addEventListener("click", closeExportHistory);
+  $("#pubToHistoryBtn")?.addEventListener("click", () => openExportHistory());
+  $("#expHistToPubBtn")?.addEventListener("click", () => {
+    closeExportHistory();
+    openPublish();
+  });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !$("#pubDrawer").hidden) closePublish();
+    if (e.key !== "Escape") return;
+    if (!$("#pubDrawer")?.hidden) closePublish();
+    if (!$("#expHistDrawer")?.hidden) closeExportHistory();
   });
 
   $("#exportBtn").addEventListener("click", async () => {
@@ -1330,13 +1380,16 @@ function bindPublish() {
       if (!ok) throw new Error("草稿保存失败");
       const res = await api.exportZip(state.projectId, {});
       const url = res.download_url;
-      toast("发布包已生成", {
-        label: "下载",
-        run: () => window.open(url, "_blank"),
-      });
+      triggerDownload(url, res.export_record?.filename || "");
       const bundle = await api.bundle(state.projectId);
       state.bundle.ledger = bundle.ledger;
+      state.bundle.exports = Array.isArray(bundle.exports) ? bundle.exports : state.bundle.exports;
+      syncExportHistoryBadge();
       renderPublish();
+      toast("发布包已生成并开始下载", {
+        label: "查看导出历史",
+        run: () => openExportHistory(),
+      });
     } catch (err) {
       toast(`导出失败：${err.message}`);
     } finally {
@@ -1347,6 +1400,7 @@ function bindPublish() {
 }
 
 function openPublish() {
+  closeExportHistory();
   renderPublish();
   $("#pubMask").hidden = false;
   $("#pubDrawer").hidden = false;
@@ -1387,6 +1441,48 @@ function renderPublish() {
     info.className = "pub-info num";
     info.textContent = d ? `${blocks} 块` : "无草稿";
 
+    const expOneBtn = document.createElement("button");
+    expOneBtn.type = "button";
+    expOneBtn.className = "btn btn-sm btn-quiet pub-row-exp";
+    expOneBtn.textContent = "导出";
+    expOneBtn.disabled = !d;
+    expOneBtn.title = d ? `单独导出「${name.textContent}」发布包 (.zip)` : "请先在左侧点击生成该渠道草稿";
+    expOneBtn.addEventListener("click", async () => {
+      expOneBtn.disabled = true;
+      try {
+        const ok = await flush();
+        if (!ok) throw new Error("草稿保存失败");
+        if (["xiaohongshu", "instagram", "douyin", "tiktok"].includes(item.channel)) {
+          const expEntry = exportChannelAssets(item.channel);
+          if (!expEntry) throw new Error("未找到可导出的卡片资产");
+          await api.ledger(state.projectId, item.channel, { status: "EXPORTED" });
+          await logExportRecord(expEntry);
+          const bundle = await api.bundle(state.projectId);
+          state.bundle.ledger = bundle.ledger;
+          renderPublish();
+          toast(`已打包导出「${name.textContent}」成套素材 (.zip)`, {
+            label: "导出历史",
+            run: () => openExportHistory(),
+          });
+        } else {
+          const res = await api.exportZip(state.projectId, { channels: [item.channel] });
+          triggerDownload(res.download_url, res.export_record?.filename || "");
+          const bundle = await api.bundle(state.projectId);
+          state.bundle.ledger = bundle.ledger;
+          state.bundle.exports = Array.isArray(bundle.exports) ? bundle.exports : state.bundle.exports;
+          syncExportHistoryBadge();
+          renderPublish();
+          toast(`已导出「${name.textContent}」发布包`, {
+            label: "导出历史",
+            run: () => openExportHistory(),
+          });
+        }
+      } catch (err) {
+        toast(`导出失败：${err.message}`);
+        expOneBtn.disabled = !d;
+      }
+    });
+
     const sel = document.createElement("select");
     sel.className = "ledger-sel";
     sel.setAttribute("aria-label", `${name.textContent} 发布状态`);
@@ -1415,13 +1511,13 @@ function renderPublish() {
       }
     });
 
-    row.append(name, info, sel);
+    row.append(name, info, expOneBtn, sel);
     rows.appendChild(row);
   });
 
-  const open = Object.entries(state.decisions).filter(([k, v]) => v && k.startsWith(`${state.projectId}:`)).length;
-  const total = (state.bundle?.drafts?.[state.channel]?.payload?.review_flags || []).length;
-  $("#pubLede").textContent = `共 ${ledger.length} 个平台。当前渠道还有 ${total ? Math.max(0, total - open) : 0} 条待拍板。`;
+  const curFlags = state.bundle?.drafts?.[state.channel]?.payload?.review_flags || [];
+  const open = curFlags.filter((t) => !state.decisions[decisionKey(state.projectId, state.channel, t)]).length;
+  $("#pubLede").textContent = `共 ${ledger.length} 个平台。当前渠道还有 ${open} 条待拍板。`;
 }
 
 /* ---------------- 全部项目弹层 ---------------- */

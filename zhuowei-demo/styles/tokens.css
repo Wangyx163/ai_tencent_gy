@@ -131,11 +131,16 @@
   --dur-base: 320ms;
   --dur-slow: 640ms;
 
-  /* ---- 布局 ---- */
-  --rail-w: 348px;
-  --topbar-h: 56px;
+  /* ---- 布局与控件尺寸梯度 ---- */
+  --chan-w: 176px;
+  --rail-w: 264px;
+  --topbar-h: 54px;
   --sheet-w: 780px;
+  --sheet-read-w: 700px;
   --side-w: 44px; /* 稿纸右侧操作列 */
+  --ctrl-l: 40px;
+  --ctrl-m: 34px;
+  --ctrl-s: 30px;
 }
 
 @media (prefers-reduced-motion: reduce) {

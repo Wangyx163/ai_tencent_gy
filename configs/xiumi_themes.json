@@ -2,13 +2,13 @@
   "style_theme_map": {
     "interview_journal": {
       "default": "cyber_zen_clean",
-      "paired": "zhuowei_story",
-      "paired_name": "卓蔚宝贝故事模板"
+      "paired": "",
+      "paired_name": ""
     },
     "medical_briefing": {
       "default": "cyber_zen_clean",
       "paired": "zhuowei_frontier",
-      "paired_name": "卓蔚前沿进展模板"
+      "paired_name": "前沿进展"
     },
     "event_report": {
       "default": "cyber_zen_clean",
@@ -24,7 +24,7 @@
   "themes": {
     "cyber_zen_clean": {
       "id": "cyber_zen_clean",
-      "name": "默认模板 · 赛博禅心极简科普",
+      "name": "默认模板",
       "description": "全风格通用的默认模板：高可读留白、16px 深灰正文、沉稳黑灰底线二级标题、锐利左侧硬边框引用卡，适合微信/秀米长文清爽排版。",
       "slots": {
         "root_open": "<section powered-by=\"xiumi.us\" style=\"box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.75; color: #222222; letter-spacing: 0.5px; padding: 8px 4px; background-color: #ffffff;\">",
@@ -51,7 +51,7 @@
     },
     "zhuowei_frontier": {
       "id": "zhuowei_frontier",
-      "name": "卓蔚前沿进展模板",
+      "name": "前沿进展",
       "description": "1:1 复刻《前沿进展｜高温天气为什么可能影响Dravet患儿的癫痫发作？》视觉规范：rgb(62,62,62) 深灰正文、#0e7e67 7px 左竖条深灰加粗小标题、rgb(95,156,239) 淡蓝导语框、rgb(0,82,255) 钴蓝圆点列表、rgba(95,156,239,0.24) 无框编者按、rgb(190,200,255) 资料来源胶囊、rgb(80,21,108) 志愿者小组卡与淡紫重叠阅读原文。",
       "slots": {
         "root_open": "<section powered-by=\"xiumi.us\" style=\"box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif; font-size: 15px; line-height: 1.8; color: rgb(62, 62, 62); text-align: justify; padding: 6px 4px; background-color: #ffffff;\">",
@@ -78,6 +78,7 @@
     },
     "zhuowei_story": {
       "id": "zhuowei_story",
+      "hidden": true,
       "name": "卓蔚宝贝故事模板",
       "description": "完整复刻《宝贝故事 | 写给我们的十年》视觉规范：#fffdf7 暖杏信纸底色、#6fb794 清绿手记标题、#dff0ff 柔蓝边框导语卡、相册白边配图，适合访谈纪实与家庭长文故事。",
       "slots": {

@@ -25,6 +25,7 @@ let saveTimer = null;
 let dirty = false;
 let chain = Promise.resolve();
 let pendingInsertBi = -1;
+let pendingReplaceBi = -1;
 let pendingLinkRange = null;
 let pendingBlockBi = -1;
 let pendingSrcBi = -1;
@@ -919,8 +920,9 @@ function onActPick(e) {
   const act = item.dataset.act;
   const bi = pendingActBi;
   if (act === "replace") {
-    els.imgFile.value = "";
-    els.imgFile.click();
+    e.stopPropagation();
+    const blk = els.sheet.querySelector(`.blk[data-bi="${bi}"]`);
+    openLibImagePicker({ replaceBi: bi, anchor: blk || els.sheet });
     return;
   }
   if (act === "up") return moveBlock(bi, -1);
@@ -967,29 +969,329 @@ function onInsertPick(e) {
   els.insertPop.hidden = true;
   const kind = item.dataset.insert;
   if (kind === "image") {
+    pendingReplaceBi = -1;
     els.imgFile.value = "";
     els.imgFile.click();
     return;
   }
   if (kind === "pick-image") {
-    openLibImagePicker();
+    e.stopPropagation();
+    const blk = els.sheet.querySelector(`.blk[data-bi="${Math.max(0, pendingInsertBi)}"]`);
+    openLibImagePicker({
+      replaceBi: -1,
+      anchor: (gapBtn && !gapBtn.hidden ? gapBtn : null) || blk || els.sheet,
+    });
     return;
   }
   insertBlock(pendingInsertBi, kind);
 }
 
-function openLibImagePicker() {
+function openInlineCropModal({ src, filename = "image.png", caption = "", existingImage = null, replaceBi = -1 }) {
+  const mask = document.createElement("div");
+  mask.className = "cv-pickmask crop-mask";
+
+  const modal = document.createElement("div");
+  modal.className = "cv-pick crop-modal";
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+  modal.setAttribute("aria-label", "框选并裁切文章插图");
+
+  const head = document.createElement("div");
+  head.className = "cv-pick-head";
+  const titleEl = document.createElement("span");
+  titleEl.className = "crop-title";
+  titleEl.textContent = "框选并裁切插图（拖动框内移动，拖四角缩放）";
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "icon-btn";
+  closeBtn.textContent = "✕";
+  closeBtn.setAttribute("aria-label", "关闭");
+  head.append(titleEl, closeBtn);
+
+  const ratiosBar = document.createElement("div");
+  ratiosBar.className = "crop-ratios";
+  const ratios = [
+    { id: "free", label: "自由裁切", val: null },
+    { id: "16:9", label: "16:9 横图", val: 16 / 9 },
+    { id: "4:3", label: "4:3 横图", val: 4 / 3 },
+    { id: "1:1", label: "1:1 方图", val: 1 },
+  ];
+
+  const body = document.createElement("div");
+  body.className = "crop-body";
+
+  const stageWrap = document.createElement("div");
+  stageWrap.className = "crop-stage-wrap";
+  const stage = document.createElement("div");
+  stage.className = "crop-stage";
+
+  const imgEl = document.createElement("img");
+  imgEl.className = "crop-img";
+  imgEl.src = src;
+  imgEl.alt = filename;
+  imgEl.draggable = false;
+
+  const boxEl = document.createElement("div");
+  boxEl.className = "crop-box";
+  ["nw", "ne", "sw", "se"].forEach((corner) => {
+    const h = document.createElement("span");
+    h.className = `crop-handle crop-handle--${corner}`;
+    h.dataset.corner = corner;
+    boxEl.appendChild(h);
+  });
+
+  stage.append(imgEl, boxEl);
+  stageWrap.appendChild(stage);
+  body.append(ratiosBar, stageWrap);
+
+  const foot = document.createElement("div");
+  foot.className = "crop-foot";
+  const resetBtn = document.createElement("button");
+  resetBtn.type = "button";
+  resetBtn.className = "btn btn-sm btn-quiet";
+  resetBtn.textContent = "重置全图";
+  const rightActs = document.createElement("div");
+  rightActs.className = "crop-actions";
+  const cancelBtn = document.createElement("button");
+  cancelBtn.type = "button";
+  cancelBtn.className = "btn btn-sm btn-quiet";
+  cancelBtn.textContent = "取消";
+  const okBtn = document.createElement("button");
+  okBtn.type = "button";
+  okBtn.className = "btn btn-sm btn-primary";
+  okBtn.textContent = "确认裁切并插入";
+  rightActs.append(cancelBtn, okBtn);
+  foot.append(resetBtn, rightActs);
+
+  modal.append(head, body, foot);
+  document.body.append(mask, modal);
+
+  let lockRatio = null;
+  let rect = { x: 0, y: 0, w: 1, h: 1 }; // normalized 0..1 relative to stage
+  let dragMode = null; // null | "move" | "nw" | "ne" | "sw" | "se"
+  let dragStart = null;
+
+  const paintBox = () => {
+    boxEl.style.left = `${rect.x * 100}%`;
+    boxEl.style.top = `${rect.y * 100}%`;
+    boxEl.style.width = `${rect.w * 100}%`;
+    boxEl.style.height = `${rect.h * 100}%`;
+  };
+
+  const applyAspectRect = (aspect) => {
+    lockRatio = aspect;
+    if (!aspect) {
+      rect = { x: 0, y: 0, w: 1, h: 1 };
+    } else {
+      const natW = imgEl.naturalWidth || 1200;
+      const natH = imgEl.naturalHeight || 900;
+      const imgAspect = natW / natH;
+      let w = 1;
+      let h = imgAspect / aspect;
+      if (h > 1) {
+        h = 1;
+        w = aspect / imgAspect;
+      }
+      rect = { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
+    }
+    paintBox();
+  };
+
+  ratios.forEach((r) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn btn-sm btn-quiet";
+    b.textContent = r.label;
+    b.setAttribute("aria-pressed", String(r.id === "free"));
+    b.addEventListener("click", () => {
+      ratiosBar.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      applyAspectRect(r.val);
+    });
+    ratiosBar.appendChild(b);
+  });
+
+  resetBtn.addEventListener("click", () => {
+    ratiosBar.querySelectorAll("button").forEach((x, idx) => x.setAttribute("aria-pressed", String(idx === 0)));
+    applyAspectRect(null);
+  });
+
+  const onPointerMove = (ev) => {
+    if (!dragMode || !dragStart) return;
+    const sr = stage.getBoundingClientRect();
+    if (!sr.width || !sr.height) return;
+    const dx = (ev.clientX - dragStart.cx) / sr.width;
+    const dy = (ev.clientY - dragStart.cy) / sr.height;
+    const minSize = 0.12;
+    const o = dragStart.rect;
+    let { x, y, w, h } = o;
+
+    if (dragMode === "move") {
+      x = Math.min(Math.max(0, o.x + dx), 1 - o.w);
+      y = Math.min(Math.max(0, o.y + dy), 1 - o.h);
+    } else {
+      let left = o.x;
+      let right = o.x + o.w;
+      let top = o.y;
+      let bottom = o.y + o.h;
+      if (dragMode.includes("w")) left = Math.min(right - minSize, Math.max(0, o.x + dx));
+      if (dragMode.includes("e")) right = Math.max(left + minSize, Math.min(1, o.x + o.w + dx));
+      if (dragMode.includes("n")) top = Math.min(bottom - minSize, Math.max(0, o.y + dy));
+      if (dragMode.includes("s")) bottom = Math.max(top + minSize, Math.min(1, o.y + o.h + dy));
+      w = right - left;
+      h = bottom - top;
+      if (lockRatio) {
+        const natAspect = (imgEl.naturalWidth || 1200) / (imgEl.naturalHeight || 900);
+        const nh = (w * natAspect) / lockRatio;
+        if (top + nh <= 1) {
+          h = Math.max(minSize, nh);
+        } else {
+          h = 1 - top;
+          w = Math.max(minSize, (h * lockRatio) / natAspect);
+        }
+      }
+      x = left;
+      y = top;
+    }
+    rect = { x, y, w, h };
+    paintBox();
+  };
+
+  const onPointerUp = () => {
+    dragMode = null;
+    dragStart = null;
+    window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", onPointerUp);
+  };
+
+  boxEl.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    const corner = ev.target?.dataset?.corner;
+    dragMode = corner || "move";
+    dragStart = { cx: ev.clientX, cy: ev.clientY, rect: { ...rect } };
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+  });
+
+  const shut = () => {
+    onPointerUp();
+    document.removeEventListener("keydown", onEsc);
+    mask.remove();
+    modal.remove();
+  };
+  const onEsc = (ev) => {
+    if (ev.key === "Escape") shut();
+  };
+  document.addEventListener("keydown", onEsc);
+  closeBtn.addEventListener("click", shut);
+  cancelBtn.addEventListener("click", shut);
+  mask.addEventListener("click", shut);
+
+  okBtn.addEventListener("click", async () => {
+    const isFullUnchanged =
+      existingImage &&
+      rect.x <= 0.008 &&
+      rect.y <= 0.008 &&
+      rect.w >= 0.985 &&
+      rect.h >= 0.985;
+    okBtn.disabled = true;
+    okBtn.textContent = "处理中…";
+    try {
+      let chosenImg = existingImage;
+      if (!isFullUnchanged) {
+        const nw = imgEl.naturalWidth || 1200;
+        const nh = imgEl.naturalHeight || 900;
+        const sx = Math.max(0, Math.round(rect.x * nw));
+        const sy = Math.max(0, Math.round(rect.y * nh));
+        const sw = Math.max(24, Math.min(nw - sx, Math.round(rect.w * nw)));
+        const sh = Math.max(24, Math.min(nh - sy, Math.round(rect.h * nh)));
+        const canvas = document.createElement("canvas");
+        canvas.width = sw;
+        canvas.height = sh;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(imgEl, sx, sy, sw, sh, 0, 0, sw, sh);
+        const base64 = canvas.toDataURL("image/png").split(",", 2)[1];
+        const stem = (filename || "crop").replace(/\.[^.]+$/, "");
+        const res = await api.uploadImage(projectId, {
+          filename: `${stem}_crop.png`,
+          base64,
+          caption: caption || stem,
+        });
+        chosenImg = res.image;
+        if (state.bundle && Array.isArray(state.bundle.images) && chosenImg) {
+          state.bundle.images.push(chosenImg);
+        }
+      }
+      if (!chosenImg) throw new Error("未获得图片资源");
+      if (replaceBi >= 0 && draft.blocks[replaceBi]) {
+        draft.blocks[replaceBi].image_id = chosenImg.image_id;
+        draft.blocks[replaceBi].caption = chosenImg.micro_label || caption || "";
+        commit("替换并裁切图片", replaceBi);
+        hooks.toast("图片已裁切替换");
+      } else {
+        const nb = newBlock("image");
+        nb.image_id = chosenImg.image_id;
+        nb.caption = chosenImg.micro_label || caption || "";
+        draft.blocks.splice(pendingInsertBi + 1, 0, nb);
+        commit("插入裁切图片", pendingInsertBi + 1);
+        hooks.toast("图片已裁切并插入正文");
+      }
+      shut();
+    } catch (err) {
+      hooks.toast(`处理图片失败：${err.message}`);
+      okBtn.disabled = false;
+      okBtn.textContent = "确认裁切并插入";
+    }
+  });
+
+  paintBox();
+  closeBtn.focus();
+}
+
+function openLibImagePicker({ replaceBi = -1, anchor = null } = {}) {
   const pop = els.libImgPop;
   if (!pop) return;
   const imgs = state.bundle?.images || [];
   pop.textContent = "";
+
+  const head = document.createElement("div");
+  head.className = "pop-head";
   const title = document.createElement("p");
   title.className = "pop-title";
-  title.textContent = imgs.length ? "从本项目素材库插图" : "当前项目暂无可用图片";
-  pop.appendChild(title);
+  title.textContent = replaceBi >= 0
+    ? "选择或上传图片替换（选中后可框选裁切）"
+    : (imgs.length ? "从本项目素材库插图（选中后可框选裁切）" : "选择或上传图片（选中后可框选裁切）");
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "icon-btn pop-close";
+  closeBtn.setAttribute("aria-label", "关闭");
+  closeBtn.textContent = "✕";
+  closeBtn.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    pop.hidden = true;
+  });
+  head.append(title, closeBtn);
+  pop.appendChild(head);
 
   const grid = document.createElement("div");
   grid.className = "libimg-grid";
+
+  const upBtn = document.createElement("button");
+  upBtn.type = "button";
+  upBtn.className = "libimg-item libimg-item--upload";
+  const upPlus = document.createElement("strong");
+  upPlus.textContent = "＋ 上传本地图片";
+  const upCap = document.createElement("span");
+  upCap.textContent = "上传后框选裁切";
+  upBtn.append(upPlus, upCap);
+  upBtn.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    pop.hidden = true;
+    pendingReplaceBi = replaceBi;
+    els.imgFile.value = "";
+    els.imgFile.click();
+  });
+  grid.appendChild(upBtn);
+
   imgs.forEach((im) => {
     const b = document.createElement("button");
     b.type = "button";
@@ -1000,40 +1302,42 @@ function openLibImagePicker() {
     const cap = document.createElement("span");
     cap.textContent = im.micro_label || im.visual_summary || im.filename || "图片";
     b.append(img, cap);
-    b.addEventListener("click", () => {
+    b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
       pop.hidden = true;
-      const nb = newBlock("image");
-      nb.image_id = im.image_id;
-      nb.caption = im.micro_label || im.visual_summary || "";
-      draft.blocks.splice(pendingInsertBi + 1, 0, nb);
-      commit("插入素材图片", pendingInsertBi + 1);
-      hooks.toast("已从素材库插入图片");
+      openInlineCropModal({
+        src: imageUrl(projectId, im.image_id),
+        filename: im.filename || "image.png",
+        caption: im.micro_label || im.visual_summary || "",
+        existingImage: im,
+        replaceBi,
+      });
     });
     grid.appendChild(b);
   });
   pop.appendChild(grid);
-  placePop(pop, gapBtn && !gapBtn.hidden ? gapBtn : els.sheet, "right");
+
+  const validAnchor = anchor && anchor.getBoundingClientRect().width ? anchor : els.sheet;
+  placePop(pop, validAnchor, "right");
 }
 
 async function onImagePicked(e) {
   const file = e.target.files?.[0];
   if (!file) return;
+  const repBi = pendingReplaceBi;
+  pendingReplaceBi = -1;
   try {
-    hooks.toast("正在上传图片…");
     const base64 = await fileToBase64(file);
-    const res = await api.uploadImage(projectId, {
+    const dataUrl = `data:${file.type || "image/png"};base64,${base64}`;
+    openInlineCropModal({
+      src: dataUrl,
       filename: file.name,
-      base64,
       caption: file.name.replace(/\.[^.]+$/, ""),
+      existingImage: null,
+      replaceBi: repBi,
     });
-    const b = newBlock("image");
-    b.image_id = res.image.image_id;
-    b.caption = res.image.micro_label || "";
-    draft.blocks.splice(pendingInsertBi + 1, 0, b);
-    commit("插入图片", pendingInsertBi + 1);
-    hooks.toast("图片已插入");
   } catch (err) {
-    hooks.toast(`上传失败：${err.message}`);
+    hooks.toast(`读取图片失败：${err.message}`);
   }
 }
 

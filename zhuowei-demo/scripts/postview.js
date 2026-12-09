@@ -10,10 +10,10 @@
    ============================================================ */
 
 import { state } from "./state.js";
-import { api, imageUrl } from "./api.js";
+import { api, imageUrl, fileToBase64 } from "./api.js";
 import { BLOCKS } from "./blocks.js";
-import { coverImageFor } from "./cover.js";
 import { liveProgress } from "./progress.js";
+import { iconEl, iconSvg, setBtnIconLabel } from "./icons.js";
 import {
   DEFAULT_SEEDREAM_PROMPT,
   XHS_CARD_TEMPLATES,
@@ -76,6 +76,13 @@ export const PLATFORMS = {
     views: [{ id: "immersive", label: "沉浸播放" }],
     limits: { title: 100, body: 400, images: 9 },
     notes: "9:16 English Beat Cards + Doubao Seed Audio 1.5 Emotional Narration & Synced .srt",
+  },
+  x_twitter: {
+    name: "X",
+    ratio: "16 / 9",
+    views: [{ id: "feed", label: "推文流" }],
+    limits: { body: 280, images: 4 },
+    notes: "280 字符内 · 最多 4 张配图（可拖动下方图轨调整顺序）",
   },
 };
 
@@ -211,10 +218,11 @@ function redrawActiveCardOnly(draft) {
 function scheduleQuietSave(draft) {
   clearTimeout(saveTimer);
   const pid = state.projectId;
+  const ch = draft?.channel || state.channel || "xiaohongshu";
   saveTimer = setTimeout(async () => {
     if (!pid || !draft) return;
     try {
-      await api.saveDraft(pid, "xiaohongshu", draft, false);
+      await api.saveDraft(pid, ch, draft, false);
     } catch (_) {
       /* 静默保存不打断输入 */
     }
@@ -224,6 +232,7 @@ function scheduleQuietSave(draft) {
 /* ---------------- 抖音 / IG / TikTok 卡片与音频导演状态 ---------------- */
 
 const socialUi = {
+  activeKey: "",
   igActiveIdx: 0,
   igRendered: [],
   reelActiveIdx: 0,
@@ -231,6 +240,15 @@ const socialUi = {
   audioByKey: {}, // `${projectId}:${channel}` -> { url, engine, model, durationMs, directorPrompt, segments, presetId, loading, showPrompt, fallbackReason }
   inspirationsCache: null,
 };
+
+function syncSocialChannelReset(channel) {
+  const key = `${state.projectId || ""}:${channel || ""}`;
+  if (socialUi.activeKey !== key) {
+    socialUi.activeKey = key;
+    socialUi.igActiveIdx = 0;
+    socialUi.reelActiveIdx = 0;
+  }
+}
 
 function socialAudioKey(channel) {
   return `${state.projectId || ""}:${channel || ""}`;
@@ -390,23 +408,14 @@ export function extractPost(draft, projectId) {
     };
   }
 
-  let cover = rawImages.find((i) => i.role === "recommended_cover") || rawImages[0] || null;
-  const picked = coverImageFor("visual");
-  if (picked) {
-    let hit = rawImages.find((i) => i.id === picked.imageId);
-    if (!hit) {
-      hit = { id: picked.imageId, caption: "", role: "cover", approved: true, url: picked.url };
-      rawImages.unshift(hit);
-    }
-    cover = hit;
-  }
+  const cover = rawImages.find((i) => i.role === "recommended_cover") || rawImages[0] || null;
 
   return {
     title: draft.title || "",
     summary: draft.summary || "",
     body: mdToPlain(body),
     hashtags: (draft.hashtags || []).map((t) => String(t).replace(/^#/, "")).filter(Boolean),
-    coverText: (state.cover && state.cover.visual && state.cover.visual.text) || draft.cover_text_suggestion || "",
+    coverText: draft.cover_text_suggestion || "",
     images: rawImages,
     cover,
     disclaimer: !!draft.disclaimer_present,
@@ -457,20 +466,19 @@ export function checkPost(channel, post) {
 }
 
 function appendChecksBlock(container, channel, post) {
-  const p = PLATFORMS[channel];
-  container.appendChild(h("p", "chk-title", `${p.name} 发布规格`));
-  container.appendChild(h("p", "chk-note", p.notes));
-
-  const list = h("div", "chk-list");
+  const bar = h("div", "chk-inline-bar");
   checkPost(channel, post).forEach((c) => {
-    const row = h("div", "chk-row");
-    row.dataset.ok = String(c.ok);
-    const name = h("span", "chk-name", c.label);
-    const num = h("span", "chk-num num", `${c.value} / ${c.limit} ${c.unit}`);
-    row.append(name, num);
-    list.appendChild(row);
+    const pill = h("span", "chk-pill");
+    pill.dataset.ok = String(c.ok);
+    pill.append(
+      h("span", "chk-pill-name", c.label),
+      h("span", "chk-pill-num num", `${c.value}/${c.limit}${c.unit}`)
+    );
+    bar.appendChild(pill);
   });
-  container.appendChild(list);
+  if (bar.childElementCount) {
+    container.appendChild(bar);
+  }
 }
 
 /* ---------------- 放大检视弹层 (1080×1440) ---------------- */
@@ -497,21 +505,18 @@ function openZoomModal(idx, draft, post) {
   const shell = h("div", "xhs-zoom-shell");
   const head = h("div", "xhs-zoom-head");
   const title = h("span", "xhs-zoom-title", `1080 × 1440 高清卡片检视 · 第 ${curIdx + 1} / ${total} 页`);
-  const dlBtn = h("button", "btn btn-sm btn-primary", "下载此页 PNG");
-  dlBtn.type = "button";
-  dlBtn.addEventListener("click", () => {
-    const r = renderCardAtFullRes(draft, curIdx) || xhsUi.rendered[curIdx];
-    if (r) downloadSingleCardPng(r.dataUrl, `${(draft.title || "卓蔚小红书").slice(0, 18)}_P${curIdx + 1}.png`);
-  });
-  const closeBtn = h("button", "icon-btn xhs-zoom-close", "✕");
+  const closeBtn = h("button", "icon-btn xhs-zoom-close");
   closeBtn.type = "button";
+  closeBtn.innerHTML = iconSvg("close", 15);
   closeBtn.setAttribute("aria-label", "关闭放大检视");
   closeBtn.addEventListener("click", closeZoomModal);
-  head.append(title, dlBtn, closeBtn);
+  head.append(title, closeBtn);
 
   const stage = h("div", "xhs-zoom-stage");
-  const prev = h("button", "xhs-zoom-nav", "‹");
+  const prev = h("button", "xhs-zoom-nav");
   prev.type = "button";
+  prev.innerHTML = iconSvg("chevron-left", 18);
+  prev.setAttribute("aria-label", "上一页");
   prev.disabled = curIdx <= 0;
   prev.addEventListener("click", () => openZoomModal(curIdx - 1, draft, post));
 
@@ -521,8 +526,10 @@ function openZoomModal(idx, draft, post) {
   img.src = (fullCard || xhsUi.rendered[curIdx]).dataUrl;
   img.alt = `第 ${curIdx + 1} 页高清卡片`;
 
-  const next = h("button", "xhs-zoom-nav", "›");
+  const next = h("button", "xhs-zoom-nav");
   next.type = "button";
+  next.innerHTML = iconSvg("chevron-right", 18);
+  next.setAttribute("aria-label", "下一页");
   next.disabled = curIdx >= total - 1;
   next.addEventListener("click", () => openZoomModal(curIdx + 1, draft, post));
 
@@ -542,9 +549,6 @@ function closePhotoPickerModal() {
 function openPhotoPickerModal(draft) {
   const modal = els.xhsPhotoModal;
   if (!modal) return;
-  const allImgs = (state.bundle?.images || []).filter(
-    (im) => im.scene_type !== "ai_cover" && im.scene_type !== "xhs_sticker"
-  );
 
   modal.hidden = false;
   modal.textContent = "";
@@ -555,59 +559,39 @@ function openPhotoPickerModal(draft) {
   const shell = h("div", "xhs-photo-shell");
   const head = h("div", "xhs-photo-head");
   const titleWrap = h("div", "xhs-photo-titlewrap");
-  titleWrap.appendChild(h("h3", "xhs-photo-title", "插入原稿配图"));
+  titleWrap.appendChild(h("h3", "xhs-photo-title", "插入原稿与本地配图"));
   titleWrap.appendChild(
-    h("p", "xhs-photo-sub", allImgs.length ? "勾选要放进小红书图集的原稿照片（可一键全选，加入后支持拖拽调整顺序）" : "当前素材暂未提取到原始配图。")
+    h("p", "xhs-photo-sub", "勾选原稿配图或点击「＋ 上传本地图片」，加入后支持在图集轨道拖拽调序")
   );
-  const closeBtn = h("button", "icon-btn", "✕");
+
+  const headActs = h("div", "xhs-photo-head-acts");
+  const upInput = document.createElement("input");
+  upInput.type = "file";
+  upInput.accept = "image/*";
+  upInput.multiple = true;
+  upInput.hidden = true;
+
+  const upBtn = h("button", "btn btn-sm btn-quiet");
+  upBtn.type = "button";
+  setBtnIconLabel(upBtn, "upload", "上传本地图片", { size: 13 });
+  upBtn.addEventListener("click", () => {
+    upInput.value = "";
+    upInput.click();
+  });
+
+  const closeBtn = h("button", "icon-btn");
   closeBtn.type = "button";
+  closeBtn.innerHTML = iconSvg("close", 15);
   closeBtn.setAttribute("aria-label", "关闭");
   closeBtn.addEventListener("click", closePhotoPickerModal);
-  head.append(titleWrap, closeBtn);
+  headActs.append(upBtn, closeBtn);
+  head.append(titleWrap, headActs, upInput);
   shell.appendChild(head);
 
   const selectedIds = new Set();
   let chosenFit = "contain";
 
   const body = h("div", "xhs-photo-body");
-  if (!allImgs.length) {
-    body.appendChild(h("p", "xhs-photo-empty", "这份素材没有提取到现场实拍图或论文原图，可直接使用文字排版卡片或去「审稿编辑」上传本地图片。"));
-  } else {
-    const grid = h("div", "xhs-photo-grid");
-    allImgs.forEach((im) => {
-      const cardBtn = h("button", "xhs-photo-item");
-      cardBtn.type = "button";
-      cardBtn.dataset.selected = "false";
-      cardBtn.dataset.imgId = im.image_id;
-
-      const thumb = h("div", "xhs-photo-thumb");
-      const imgEl = document.createElement("img");
-      imgEl.src = imageUrl(state.projectId, im.image_id);
-      imgEl.alt = im.micro_label || im.filename || "原稿配图";
-      thumb.appendChild(imgEl);
-      const checkMark = h("span", "xhs-photo-check", "✓");
-      thumb.appendChild(checkMark);
-
-      const meta = h("div", "xhs-photo-meta");
-      const capText = im.micro_label || im.visual_summary || im.filename || "原稿图片";
-      meta.appendChild(h("p", "xhs-photo-cap", capText));
-      const tags = h("div", "xhs-photo-badges");
-      if (im.has_clear_face) tags.appendChild(h("span", "xhs-photo-warn", "含清晰人脸·请确认授权"));
-      else if (im.approval_status !== "APPROVED") tags.appendChild(h("span", "xhs-photo-warn", "待核对"));
-      else tags.appendChild(h("span", "xhs-photo-ok", "已过审"));
-      meta.appendChild(tags);
-
-      cardBtn.append(thumb, meta);
-      cardBtn.addEventListener("click", () => {
-        if (selectedIds.has(im.image_id)) selectedIds.delete(im.image_id);
-        else selectedIds.add(im.image_id);
-        cardBtn.dataset.selected = String(selectedIds.has(im.image_id));
-        syncFooterButtons();
-      });
-      grid.appendChild(cardBtn);
-    });
-    body.appendChild(grid);
-  }
   shell.appendChild(body);
 
   const foot = h("div", "xhs-photo-foot");
@@ -629,7 +613,6 @@ function openPhotoPickerModal(draft) {
   const rightBtns = h("div", "xhs-photo-actions");
   const selectAllBtn = h("button", "btn btn-sm btn-quiet", "全选");
   selectAllBtn.type = "button";
-  selectAllBtn.disabled = !allImgs.length;
 
   const cancelBtn = h("button", "btn btn-sm btn-quiet", "取消");
   cancelBtn.type = "button";
@@ -639,14 +622,115 @@ function openPhotoPickerModal(draft) {
   confirmBtn.type = "button";
   confirmBtn.disabled = true;
 
+  const getImgs = () =>
+    (state.bundle?.images || []).filter(
+      (im) => im.scene_type !== "ai_cover" && im.scene_type !== "xhs_sticker"
+    );
+
   function syncFooterButtons() {
+    const allImgs = getImgs();
+    selectAllBtn.disabled = !allImgs.length;
     const allChosen = allImgs.length > 0 && selectedIds.size === allImgs.length;
     selectAllBtn.textContent = allChosen ? "取消全选" : "全选";
     confirmBtn.disabled = selectedIds.size === 0;
     confirmBtn.textContent = `确认添加 (${selectedIds.size})`;
   }
 
+  function paintPhotoGrid() {
+    const allImgs = getImgs();
+    body.textContent = "";
+    const grid = h("div", "xhs-photo-grid");
+
+    const uploadTile = h("button", "xhs-photo-upload-tile");
+    uploadTile.type = "button";
+    const upPlus = h("span", "xhs-photo-upload-plus");
+    upPlus.appendChild(iconEl("upload", 20));
+    uploadTile.append(
+      upPlus,
+      h("span", "xhs-photo-upload-lbl", "上传本地图片"),
+      h("span", "xhs-photo-upload-hint", "支持多选 PNG / JPG")
+    );
+    uploadTile.addEventListener("click", () => {
+      upInput.value = "";
+      upInput.click();
+    });
+    grid.appendChild(uploadTile);
+
+    allImgs.forEach((im) => {
+      const cardBtn = h("button", "xhs-photo-item");
+      cardBtn.type = "button";
+      cardBtn.dataset.selected = String(selectedIds.has(im.image_id));
+      cardBtn.dataset.imgId = im.image_id;
+
+      const thumb = h("div", "xhs-photo-thumb");
+      const imgEl = document.createElement("img");
+      imgEl.src = imageUrl(state.projectId, im.image_id);
+      imgEl.alt = im.micro_label || im.filename || "原稿配图";
+      thumb.appendChild(imgEl);
+      const checkMark = h("span", "xhs-photo-check");
+      checkMark.innerHTML = iconSvg("check", 12);
+      thumb.appendChild(checkMark);
+
+      const meta = h("div", "xhs-photo-meta");
+      const capText = im.micro_label || im.filename || im.visual_summary || "原稿图片";
+      meta.appendChild(h("p", "xhs-photo-cap", capText));
+      const tags = h("div", "xhs-photo-badges");
+      if (im.has_clear_face) tags.appendChild(h("span", "xhs-photo-warn", "含清晰人脸·请确认授权"));
+      else if (im.approval_status !== "APPROVED") tags.appendChild(h("span", "xhs-photo-warn", "待核对"));
+      else tags.appendChild(h("span", "xhs-photo-ok", "已过审"));
+      meta.appendChild(tags);
+
+      cardBtn.append(thumb, meta);
+      cardBtn.addEventListener("click", () => {
+        if (selectedIds.has(im.image_id)) selectedIds.delete(im.image_id);
+        else selectedIds.add(im.image_id);
+        cardBtn.dataset.selected = String(selectedIds.has(im.image_id));
+        syncFooterButtons();
+      });
+      grid.appendChild(cardBtn);
+    });
+    body.appendChild(grid);
+    if (!allImgs.length) {
+      body.appendChild(h("p", "xhs-photo-empty", "当前素材暂无原始配图，可点击左上角方框直接上传本地照片。"));
+    }
+    syncFooterButtons();
+  }
+
+  upInput.addEventListener("change", async () => {
+    const files = [...(upInput.files || [])];
+    if (!files.length || !state.projectId) return;
+    upBtn.disabled = true;
+    upBtn.textContent = "上传中…";
+    try {
+      state.bundle.images = state.bundle.images || [];
+      let uploaded = 0;
+      for (const f of files) {
+        const base64 = await fileToBase64(f);
+        const res = await api.uploadImage(state.projectId, {
+          filename: f.name,
+          base64,
+          caption: f.name.replace(/\.[^.]+$/, ""),
+        });
+        if (res?.image) {
+          state.bundle.images.push(res.image);
+          selectedIds.add(res.image.image_id);
+          uploaded += 1;
+        }
+      }
+      if (uploaded) {
+        els.toast(`已上传并选中 ${uploaded} 张本地图片`);
+        paintPhotoGrid();
+      }
+    } catch (err) {
+      els.toast(`上传失败：${err.message}`);
+    } finally {
+      upBtn.disabled = false;
+      setBtnIconLabel(upBtn, "upload", "上传本地图片", { size: 13 });
+    }
+  });
+
   selectAllBtn.addEventListener("click", () => {
+    const allImgs = getImgs();
     const allChosen = allImgs.length > 0 && selectedIds.size === allImgs.length;
     selectedIds.clear();
     if (!allChosen) {
@@ -660,6 +744,7 @@ function openPhotoPickerModal(draft) {
 
   confirmBtn.addEventListener("click", () => {
     if (!selectedIds.size) return;
+    const allImgs = getImgs();
     draft.cards = ensureDraftCards(draft);
     const chosenList = allImgs.filter((im) => selectedIds.has(im.image_id));
     const startIdx = draft.cards.length;
@@ -676,7 +761,7 @@ function openPhotoPickerModal(draft) {
     closePhotoPickerModal();
     renderPost();
     scheduleQuietSave(draft);
-    els.toast(`已插入 ${chosenList.length} 张原稿配图，可直接在下方轨道拖拽调整位置`);
+    els.toast(`已插入 ${chosenList.length} 张配图，可直接在下方轨道拖拽调整位置`);
   });
 
   rightBtns.append(selectAllBtn, cancelBtn, confirmBtn);
@@ -684,6 +769,7 @@ function openPhotoPickerModal(draft) {
   shell.appendChild(foot);
 
   modal.append(backdrop, shell);
+  paintPhotoGrid();
 }
 
 /* ---------------- 手机下方可拖拽图集轨道（P1..PN + 插入原稿配图） ---------------- */
@@ -693,6 +779,85 @@ let dragFilmIdx = -1;
 function renderFilmstrip(draft) {
   const stripWrap = els.filmstrip;
   if (!stripWrap) return;
+
+  // 微博 & X：配图顺序收口到左侧手机底座下方（与小红书一致，彻底保持多平台手机顶边基准线齐平）
+  if (state.channel === "weibo" || state.channel === "x_twitter") {
+    const seq = (draft.image_sequence || []).slice().sort((a, b) => (a.order || 0) - (b.order || 0));
+    draft.image_sequence = seq;
+    if (!seq.length) {
+      stripWrap.hidden = true;
+      stripWrap.textContent = "";
+      return;
+    }
+    stripWrap.hidden = false;
+    stripWrap.textContent = "";
+    const head = h("div", "xhs-film-head");
+    head.appendChild(h("span", "xhs-film-lbl", "配图顺序（拖动或点箭头调整）"));
+    stripWrap.appendChild(head);
+
+    const track = h("div", "xhs-film-track");
+    seq.forEach((it, idx) => {
+      const thumb = h("div", "xhs-film-item");
+      thumb.draggable = true;
+      thumb.title = it.caption || `图 ${idx + 1}`;
+      const img = document.createElement("img");
+      img.src = imageUrl(state.projectId, it.image_id);
+      img.alt = it.caption || `图 ${idx + 1}`;
+      const badge = h("span", "xhs-film-num num", String(idx + 1));
+
+      const ctrl = h("div", "post-order-ctrl");
+      const leftBtn = h("button", "post-order-mv");
+      leftBtn.type = "button";
+      leftBtn.innerHTML = iconSvg("chevron-left", 11);
+      leftBtn.disabled = idx === 0;
+      leftBtn.title = "前移";
+      leftBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        reorderImageSeq(draft, idx, idx - 1);
+      });
+      const rightBtn = h("button", "post-order-mv");
+      rightBtn.type = "button";
+      rightBtn.innerHTML = iconSvg("chevron-right", 11);
+      rightBtn.disabled = idx === seq.length - 1;
+      rightBtn.title = "后移";
+      rightBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        reorderImageSeq(draft, idx, idx + 1);
+      });
+      ctrl.append(leftBtn, rightBtn);
+
+      thumb.addEventListener("dragstart", (e) => {
+        dragFilmIdx = idx;
+        e.dataTransfer.effectAllowed = "move";
+        thumb.dataset.dragging = "true";
+      });
+      thumb.addEventListener("dragover", (e) => {
+        if (dragFilmIdx < 0) return;
+        e.preventDefault();
+        thumb.dataset.over = "true";
+      });
+      thumb.addEventListener("dragleave", () => {
+        delete thumb.dataset.over;
+      });
+      thumb.addEventListener("drop", (e) => {
+        e.preventDefault();
+        delete thumb.dataset.over;
+        const from = dragFilmIdx;
+        dragFilmIdx = -1;
+        reorderImageSeq(draft, from, idx);
+      });
+      thumb.addEventListener("dragend", () => {
+        dragFilmIdx = -1;
+        delete thumb.dataset.dragging;
+      });
+
+      thumb.append(img, badge, ctrl);
+      track.appendChild(thumb);
+    });
+    stripWrap.appendChild(track);
+    return;
+  }
+
   const show = state.channel === "xiaohongshu" && state.postView === "detail";
   if (!show) {
     stripWrap.hidden = true;
@@ -705,9 +870,10 @@ function renderFilmstrip(draft) {
   stripWrap.textContent = "";
 
   const head = h("div", "xhs-film-head");
-  head.appendChild(h("span", "xhs-film-lbl", "图集顺序（拖动缩略图可直接调整页序）"));
-  const addPhotoBtn = h("button", "btn btn-sm xhs-insert-photo-btn", "＋ 插入原稿配图");
+  head.appendChild(h("span", "xhs-film-lbl", "图集顺序（拖动缩略图调整）"));
+  const addPhotoBtn = h("button", "btn btn-sm xhs-insert-photo-btn");
   addPhotoBtn.type = "button";
+  setBtnIconLabel(addPhotoBtn, "plus", "插入原稿配图", { size: 12 });
   addPhotoBtn.addEventListener("click", () => openPhotoPickerModal(draft));
   head.appendChild(addPhotoBtn);
   stripWrap.appendChild(head);
@@ -732,9 +898,11 @@ function renderFilmstrip(draft) {
     }
 
     if (cards.length > 1) {
-      const rm = h("button", "xhs-film-rm", "×");
+      const rm = h("button", "xhs-film-rm");
       rm.type = "button";
+      rm.innerHTML = iconSvg("close", 10);
       rm.title = "移除此页";
+      rm.setAttribute("aria-label", "移除此页");
       rm.addEventListener("click", (ev) => {
         ev.stopPropagation();
         cards.splice(idx, 1);
@@ -798,6 +966,8 @@ function renderXhsConfigPanel(box, draft, post) {
   const themeId = draft.card_theme || "rose_journal";
   const styleCfg = getCardStyleConfig(draft);
 
+  const cfgCard = h("div", "xhs-cfg-card");
+
   // 顶部三标签切换
   const nav = h("div", "xhs-cfg-tabs");
   [
@@ -814,7 +984,7 @@ function renderXhsConfigPanel(box, draft, post) {
     });
     nav.appendChild(b);
   });
-  box.appendChild(nav);
+  cfgCard.appendChild(nav);
 
   const panelBody = h("div", "xhs-cfg-body");
 
@@ -914,8 +1084,9 @@ function renderXhsConfigPanel(box, draft, post) {
     const pageCtrl = h("div", "xhs-editor-head");
     pageCtrl.appendChild(h("span", "xhs-sec-lbl", isPhoto ? `第 ${idx + 1} 页 · 原稿实拍图` : `第 ${idx + 1} 页 · 改字即时重绘`));
     const pActs = h("div", "xhs-editor-pacts");
-    const addTextPage = h("button", "linkish", "+ 新增文字页");
+    const addTextPage = h("button", "linkish");
     addTextPage.type = "button";
+    setBtnIconLabel(addTextPage, "plus", "新增文字页", { size: 12 });
     addTextPage.disabled = cards.length >= 14;
     addTextPage.addEventListener("click", () => {
       const nextNum = cards.filter((c) => c.type !== "photo").reduce((m, c) => m + (c.items || []).length, 0) + 1;
@@ -1191,43 +1362,20 @@ function renderXhsConfigPanel(box, draft, post) {
     );
   }
 
-  box.appendChild(panelBody);
+  cfgCard.appendChild(panelBody);
+  box.appendChild(cfgCard);
 
-  const chkDivider = h("div", "xhs-chk-divider");
-  appendStrategyBriefCard(chkDivider, draft);
-  appendChecksBlock(chkDivider, "xiaohongshu", post);
-  appendInspirationsPanel(chkDivider, "xiaohongshu", draft, post);
-  box.appendChild(chkDivider);
+  appendChecksBlock(box, "xiaohongshu", post);
+  appendStrategyBriefCard(box, draft);
+  appendInspirationsPanel(box, "xiaohongshu", draft, post);
 }
 
-/* ---------------- 顶部导出动作条 ---------------- */
+/* ---------------- 顶部导出动作条（图文生成与打包全部统一至顶栏「发布」抽屉） ---------------- */
 
-function renderTopActions(channel, draft, post) {
+function renderTopActions() {
   const box = els.topActions;
   if (!box) return;
   box.textContent = "";
-  if (channel !== "xiaohongshu") return;
-
-  const dlOneBtn = h("button", "btn btn-sm btn-quiet", "下载本页 PNG");
-  dlOneBtn.type = "button";
-  dlOneBtn.addEventListener("click", () => {
-    const i = Math.min(xhsUi.activeIdx, Math.max(0, xhsUi.rendered.length - 1));
-    const r = renderCardAtFullRes(draft, i) || xhsUi.rendered[i];
-    if (!r) return;
-    downloadSingleCardPng(r.dataUrl, `${(draft.title || "卓蔚小红书").slice(0, 18)}_P${i + 1}.png`);
-    els.toast(`已下载第 ${i + 1} 页 1080×1440 高清 PNG`);
-  });
-
-  const dlZipBtn = h("button", "btn btn-sm btn-primary", "打包导出图文 (.zip)");
-  dlZipBtn.type = "button";
-  dlZipBtn.addEventListener("click", () => {
-    const fullDeck = renderDeckAtFullRes(draft);
-    if (!fullDeck.length) return;
-    downloadAllCardsZip(fullDeck, post, (draft.title || "卓蔚小红书").slice(0, 20));
-    els.toast(`已导出 ${fullDeck.length} 张 1080×1440 PNG 与配套文案`);
-  });
-
-  box.append(dlOneBtn, dlZipBtn);
 }
 
 /* ---------------- 通用部件 ---------------- */
@@ -1271,6 +1419,29 @@ function tagRow(tags, cls) {
 
 /* ---------------- 小红书：详情页（默认）与浏览页 ---------------- */
 
+function buildXhsFloatToggle() {
+  const wrap = h("div", "xhs-view-float");
+  wrap.setAttribute("role", "group");
+  wrap.setAttribute("aria-label", "切换小红书预览视角");
+  [
+    { id: "detail", label: "详情" },
+    { id: "feed", label: "浏览" },
+  ].forEach((v) => {
+    const b = h("button", "xhs-view-float-btn", v.label);
+    b.type = "button";
+    b.dataset.view = v.id;
+    b.setAttribute("aria-pressed", String(state.postView === v.id));
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (state.postView === v.id) return;
+      state.postView = v.id;
+      renderPost();
+    });
+    wrap.appendChild(b);
+  });
+  return wrap;
+}
+
 function xhsFeed(post) {
   const { frame, screen } = phone("pv-phone--xhs");
   const grid = h("div", "xhs-feed");
@@ -1283,7 +1454,9 @@ function xhsFeed(post) {
   meta.appendChild(h("p", "xhs-title", post.title));
   const foot = h("div", "xhs-foot");
   foot.appendChild(h("span", "xhs-author", "卓蔚宝贝"));
-  foot.appendChild(h("span", "xhs-like", "♡ 128"));
+  const likeEl = h("span", "xhs-like");
+  likeEl.append(iconEl("heart", 12), document.createTextNode(" 128"));
+  foot.appendChild(likeEl);
   meta.appendChild(foot);
   card.append(cover, meta);
   card.addEventListener("click", () => {
@@ -1302,6 +1475,7 @@ function xhsFeed(post) {
     grid.appendChild(ghost);
   }
   screen.appendChild(grid);
+  frame.appendChild(buildXhsFloatToggle());
   return frame;
 }
 
@@ -1309,8 +1483,9 @@ function xhsDetail(post, draft) {
   const { frame, screen } = phone("pv-phone--xhs");
 
   const top = h("div", "xhs-top");
-  const backBtn = h("button", "xhs-back", "‹");
+  const backBtn = h("button", "xhs-back");
   backBtn.type = "button";
+  backBtn.innerHTML = iconSvg("chevron-left", 18);
   backBtn.title = "返回浏览页";
   backBtn.setAttribute("aria-label", "返回浏览页");
   backBtn.addEventListener("click", () => {
@@ -1335,8 +1510,9 @@ function xhsDetail(post, draft) {
     gallery.appendChild(slide);
 
     if (post.images.length > 1) {
-      const prevBtn = h("button", "xhs-nav xhs-nav--prev", "‹");
+      const prevBtn = h("button", "xhs-nav xhs-nav--prev");
       prevBtn.type = "button";
+      prevBtn.innerHTML = iconSvg("chevron-left", 15);
       prevBtn.disabled = active <= 0;
       prevBtn.setAttribute("aria-label", "上一页");
       prevBtn.addEventListener("click", (e) => {
@@ -1345,8 +1521,9 @@ function xhsDetail(post, draft) {
         renderPost();
       });
 
-      const nextBtn = h("button", "xhs-nav xhs-nav--next", "›");
+      const nextBtn = h("button", "xhs-nav xhs-nav--next");
       nextBtn.type = "button";
+      nextBtn.innerHTML = iconSvg("chevron-right", 15);
       nextBtn.disabled = active >= post.images.length - 1;
       nextBtn.setAttribute("aria-label", "下一页");
       nextBtn.addEventListener("click", (e) => {
@@ -1378,10 +1555,13 @@ function xhsDetail(post, draft) {
 
   const bar = h("div", "xhs-bar");
   bar.appendChild(h("span", "xhs-say", "说点什么…"));
-  bar.appendChild(h("span", "xhs-ico", "♡"));
-  bar.appendChild(h("span", "xhs-ico", "☆"));
-  bar.appendChild(h("span", "xhs-ico", "💬"));
+  ["heart", "star", "comment"].forEach((ic) => {
+    const sp = h("span", "xhs-ico");
+    sp.appendChild(iconEl(ic, 16));
+    bar.appendChild(sp);
+  });
   screen.appendChild(bar);
+  frame.appendChild(buildXhsFloatToggle());
   return frame;
 }
 
@@ -1422,7 +1602,15 @@ function weiboFeed(post) {
   }
 
   const foot = h("div", "wb-foot");
-  ["转发", "评论", "赞"].forEach((t) => foot.appendChild(h("span", "wb-act", t)));
+  [
+    ["repost", "转发"],
+    ["comment", "评论"],
+    ["thumb-up", "赞"],
+  ].forEach(([ic, lbl]) => {
+    const sp = h("span", "wb-act");
+    sp.append(iconEl(ic, 13), document.createTextNode(lbl));
+    foot.appendChild(sp);
+  });
   card.appendChild(foot);
 
   screen.appendChild(card);
@@ -1451,21 +1639,37 @@ function reelImmersive(post, draft) {
   stage.appendChild(slideEl);
 
   if (post.images.length > 1) {
-    const prevBtn = h("button", "xhs-nav xhs-nav--prev", "‹");
+    const prevBtn = h("button", "xhs-nav xhs-nav--prev");
     prevBtn.type = "button";
+    prevBtn.innerHTML = iconSvg("chevron-left", 15);
+    prevBtn.setAttribute("aria-label", "上一页");
     prevBtn.disabled = active <= 0;
     prevBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       socialUi.reelActiveIdx = Math.max(0, active - 1);
       renderSocialOnly(draft);
+      if (els.checks && !els.checks.hidden) {
+        const nextPost = extractPost(draft, state.projectId);
+        if (!renderReelRightEditorOnly(draft, nextPost)) {
+          renderReelRightPanel(els.checks, ch, draft, nextPost);
+        }
+      }
     });
-    const nextBtn = h("button", "xhs-nav xhs-nav--next", "›");
+    const nextBtn = h("button", "xhs-nav xhs-nav--next");
     nextBtn.type = "button";
+    nextBtn.innerHTML = iconSvg("chevron-right", 15);
+    nextBtn.setAttribute("aria-label", "下一页");
     nextBtn.disabled = active >= post.images.length - 1;
     nextBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       socialUi.reelActiveIdx = Math.min(post.images.length - 1, active + 1);
       renderSocialOnly(draft);
+      if (els.checks && !els.checks.hidden) {
+        const nextPost = extractPost(draft, state.projectId);
+        if (!renderReelRightEditorOnly(draft, nextPost)) {
+          renderReelRightPanel(els.checks, ch, draft, nextPost);
+        }
+      }
     });
     stage.append(prevBtn, nextBtn, dots(post.images.length, active));
   }
@@ -1481,7 +1685,11 @@ function reelImmersive(post, draft) {
   screen.appendChild(stage);
 
   const side = h("div", "dy-side");
-  ["♥", "💬", "☆", "↗"].forEach((t) => side.appendChild(h("span", "dy-ico", t)));
+  ["heart", "comment", "star", "share"].forEach((ic) => {
+    const sp = h("span", "dy-ico");
+    sp.appendChild(iconEl(ic, 20));
+    side.appendChild(sp);
+  });
   screen.appendChild(side);
 
   const cap = h("div", "dy-cap");
@@ -1490,6 +1698,60 @@ function reelImmersive(post, draft) {
   if (post.hashtags.length) cap.appendChild(tagRow(post.hashtags, "pv-tags pv-tags--dy"));
   screen.appendChild(cap);
   return frame;
+}
+
+function renderReelRightEditorOnly(draft) {
+  const edHost = els.checks?.querySelector(".reel-editor-host");
+  if (!edHost) return false;
+  renderReelEditorCard(edHost, draft.channel, draft);
+  return true;
+}
+
+export function exportChannelAssets(channel) {
+  const draft = state.bundle?.drafts?.[channel]?.payload;
+  if (!draft) return null;
+  const post = extractPost(draft, state.projectId);
+  if (channel === "xiaohongshu") {
+    const fullDeck = renderDeckAtFullRes(draft);
+    if (!fullDeck.length) return null;
+    const baseName = (draft.title || "卓蔚小红书").slice(0, 20);
+    downloadAllCardsZip(fullDeck, post, baseName);
+    return {
+      channel,
+      export_type: "xhs_cards_zip",
+      title: "小红书图文成套包 (.zip)",
+      filename: `${baseName}_xhs.zip`,
+      summary: `包含 ${fullDeck.length} 张 1080×1440 PNG 与配套文案`,
+    };
+  }
+  if (channel === "instagram") {
+    if (!socialUi.igRendered.length) return null;
+    const cap = [post.body, "", post.hashtags.map((t) => `#${t}`).join(" ")].join("\n");
+    const zipPrefix = `ig_carousel_${state.projectId || "zhuowei"}`;
+    downloadSocialCardsZip(socialUi.igRendered, cap, [], zipPrefix);
+    return {
+      channel,
+      export_type: "ig_carousel_zip",
+      title: "Instagram 4:5 轮播包 (.zip)",
+      filename: `${zipPrefix}.zip`,
+      summary: `包含 ${socialUi.igRendered.length} 张 4:5 Carousel PNG 与英文配文`,
+    };
+  }
+  if (channel === "douyin" || channel === "tiktok") {
+    if (!socialUi.reelRendered.length) return null;
+    const st = getSocialAudioState(channel);
+    const cap = [post.title, "", post.body, "", post.hashtags.map((t) => `#${t}`).join(" ")].join("\n");
+    const zipPrefix = `${channel}_${(draft.title || "zhuowei").slice(0, 16)}`;
+    downloadSocialCardsZip(socialUi.reelRendered, cap, st.segments, zipPrefix);
+    return {
+      channel,
+      export_type: "reel_bundle_zip",
+      title: `${channel === "tiktok" ? "TikTok" : "抖音"} 9:16 视觉包 (.zip)`,
+      filename: `${zipPrefix}.zip`,
+      summary: `含 ${socialUi.reelRendered.length} 张 9:16 卡片、文案与字幕`,
+    };
+  }
+  return null;
 }
 
 function instagramCarousel(post, draft) {
@@ -1512,15 +1774,19 @@ function instagramCarousel(post, draft) {
   gallery.appendChild(imgBox(activeSlide.url, "ig-slide", activeSlide.caption));
 
   if (post.images.length > 1) {
-    const prevBtn = h("button", "xhs-nav xhs-nav--prev", "‹");
+    const prevBtn = h("button", "xhs-nav xhs-nav--prev");
     prevBtn.type = "button";
+    prevBtn.innerHTML = iconSvg("chevron-left", 15);
+    prevBtn.setAttribute("aria-label", "上一页");
     prevBtn.disabled = active <= 0;
     prevBtn.addEventListener("click", () => {
       socialUi.igActiveIdx = Math.max(0, active - 1);
       renderPost();
     });
-    const nextBtn = h("button", "xhs-nav xhs-nav--next", "›");
+    const nextBtn = h("button", "xhs-nav xhs-nav--next");
     nextBtn.type = "button";
+    nextBtn.innerHTML = iconSvg("chevron-right", 15);
+    nextBtn.setAttribute("aria-label", "下一页");
     nextBtn.disabled = active >= post.images.length - 1;
     nextBtn.addEventListener("click", () => {
       socialUi.igActiveIdx = Math.min(post.images.length - 1, active + 1);
@@ -1532,7 +1798,7 @@ function instagramCarousel(post, draft) {
   postCard.appendChild(gallery);
 
   const acts = h("div", "ig-acts");
-  acts.append(h("span", "", "♡"), h("span", "", "💬"), h("span", "", "✈"), h("span", "ig-save", "🔖"));
+  acts.append(iconEl("heart", 18), iconEl("comment", 18), iconEl("share", 18), iconEl("bookmark", 18, "ig-save"));
   postCard.appendChild(acts);
 
   const capBox = h("div", "ig-cap");
@@ -1547,12 +1813,52 @@ function instagramCarousel(post, draft) {
   return frame;
 }
 
+function xTwitterFeed(post) {
+  const { frame, screen } = phone("pv-phone--x");
+  const card = h("div", "x-card");
+
+  const head = h("div", "x-head");
+  head.appendChild(h("span", "x-avatar", "Z"));
+  const who = h("div", "x-who");
+  who.appendChild(h("p", "x-name", "Zhuowei Baby"));
+  who.appendChild(h("p", "x-handle", "@zhuoweibaby · Just now"));
+  head.appendChild(who);
+  card.appendChild(head);
+
+  card.appendChild(textWithHashtags(h("p", "x-text"), post.body));
+
+  const n = Math.min(post.images.length, 4);
+  if (n) {
+    const grid = h("div", "wb-grid");
+    grid.dataset.n = String(n <= 1 ? 1 : 2);
+    post.images.slice(0, 4).forEach((im) => grid.appendChild(imgBox(im.url, "wb-cell", im.caption)));
+    card.appendChild(grid);
+  }
+
+  const acts = h("div", "x-acts");
+  [
+    ["comment", "12"],
+    ["repost", "19"],
+    ["heart", "84"],
+    ["share", ""],
+  ].forEach(([ic, cnt]) => {
+    const sp = h("span", "x-act");
+    sp.appendChild(iconEl(ic, 14));
+    if (cnt) sp.appendChild(document.createTextNode(cnt));
+    acts.appendChild(sp);
+  });
+  card.appendChild(acts);
+  screen.appendChild(card);
+  return frame;
+}
+
 /* ---------------- 入口 ---------------- */
 
 const RENDERERS = {
   xiaohongshu: { detail: xhsDetail, feed: xhsFeed },
   weibo: { feed: weiboFeed },
   douyin: { immersive: reelImmersive },
+  x_twitter: { feed: xTwitterFeed },
   instagram: { carousel: instagramCarousel },
   tiktok: { immersive: reelImmersive },
 };
@@ -1574,6 +1880,7 @@ export function initPostPreview({
   xhsPhotoModal,
   postWrap,
   toast,
+  onExport,
 }) {
   els = {
     stage,
@@ -1590,6 +1897,7 @@ export function initPostPreview({
     xhsPhotoModal,
     postWrap,
     toast: toast || (() => {}),
+    onExport: onExport || null,
   };
   seg.addEventListener("click", (e) => {
     const btn = e.target.closest(".seg-btn");
@@ -1627,75 +1935,11 @@ async function reorderImageSeq(draft, fromIdx, toIdx) {
   }
 }
 
-function renderOrderBar(draft) {
+function renderOrderBar() {
   const box = els.orderBar;
   if (!box) return;
-  const seq = (draft.image_sequence || []).slice().sort((a, b) => (a.order || 0) - (b.order || 0));
-  draft.image_sequence = seq;
-  if (draft.channel === "xiaohongshu" || !seq.length) {
-    box.hidden = true;
-    box.textContent = "";
-    return;
-  }
-  box.hidden = false;
+  box.hidden = true;
   box.textContent = "";
-  const label = h("span", "post-order-label", "图文排版（拖动或点击箭头调整顺序）：");
-  const track = h("div", "post-order-track");
-
-  seq.forEach((it, idx) => {
-    const item = h("div", "post-order-item");
-    item.draggable = true;
-    item.dataset.idx = String(idx);
-
-    const img = document.createElement("img");
-    img.src = imageUrl(state.projectId, it.image_id);
-    img.alt = it.caption || `图 ${idx + 1}`;
-    const badge = h("span", "post-order-num num", String(idx + 1));
-
-    const ctrl = h("div", "post-order-ctrl");
-    const leftBtn = h("button", "post-order-mv", "‹");
-    leftBtn.type = "button";
-    leftBtn.disabled = idx === 0;
-    leftBtn.title = "前移";
-    leftBtn.addEventListener("click", () => reorderImageSeq(draft, idx, idx - 1));
-
-    const rightBtn = h("button", "post-order-mv", "›");
-    rightBtn.type = "button";
-    rightBtn.disabled = idx === seq.length - 1;
-    rightBtn.title = "后移";
-    rightBtn.addEventListener("click", () => reorderImageSeq(draft, idx, idx + 1));
-    ctrl.append(leftBtn, rightBtn);
-
-    item.addEventListener("dragstart", (e) => {
-      dragSeqIdx = idx;
-      e.dataTransfer.effectAllowed = "move";
-      item.dataset.dragging = "true";
-    });
-    item.addEventListener("dragover", (e) => {
-      if (dragSeqIdx < 0) return;
-      e.preventDefault();
-      item.dataset.over = "true";
-    });
-    item.addEventListener("dragleave", () => {
-      delete item.dataset.over;
-    });
-    item.addEventListener("drop", (e) => {
-      e.preventDefault();
-      delete item.dataset.over;
-      const from = dragSeqIdx;
-      dragSeqIdx = -1;
-      reorderImageSeq(draft, from, idx);
-    });
-    item.addEventListener("dragend", () => {
-      dragSeqIdx = -1;
-      delete item.dataset.dragging;
-    });
-
-    item.append(img, badge, ctrl);
-    track.appendChild(item);
-  });
-
-  box.append(label, track);
 }
 
 const AUDIO_PRESET_OPTIONS = {
@@ -1710,10 +1954,11 @@ const AUDIO_PRESET_OPTIONS = {
   ],
 };
 
-function renderAudioDirectorBar(channel, draft, post) {
-  const box = els.ttsBar;
+function renderAudioDirectorBar(channel, draft, post, targetBox = null) {
+  const box = targetBox || els.ttsBar;
   if (!box) return;
   if ((channel !== "douyin" && channel !== "tiktok") || !state.projectId) {
+    box.querySelectorAll("audio").forEach((a) => a.pause());
     box.hidden = true;
     box.textContent = "";
     return;
@@ -1723,10 +1968,15 @@ function renderAudioDirectorBar(channel, draft, post) {
 
   const st = getSocialAudioState(channel);
   const topRow = h("div", "audio-dir-row");
-  const title = h(
-    "span",
-    "post-tts-label",
-    channel === "tiktok" ? "🎙️ 豆包 Seed Audio 1.5（英文情感配音 + 节奏铺底）" : "🎙️ 豆包 Seed Audio 1.5（导演级情感配音 + 氛围铺底）"
+  const title = h("span", "post-tts-label");
+  title.style.display = "inline-flex";
+  title.style.alignItems = "center";
+  title.style.gap = "5px";
+  title.append(
+    iconEl("mic", 14),
+    document.createTextNode(
+      channel === "tiktok" ? "豆包 Seed Audio 1.5（英文配音 + 节奏铺底）" : "豆包 Seed Audio 1.5（情感配音 + 氛围铺底）"
+    )
   );
   const sel = document.createElement("select");
   sel.className = "post-tts-sel";
@@ -1740,15 +1990,12 @@ function renderAudioDirectorBar(channel, draft, post) {
   sel.addEventListener("change", () => {
     st.presetId = sel.value;
     st.directorPrompt = "";
-    renderAudioDirectorBar(channel, draft, post);
+    renderAudioDirectorBar(channel, draft, post, box);
   });
 
-  const genBtn = h(
-    "button",
-    "btn btn-sm btn-primary",
-    st.loading ? "Seed Audio 合成中…" : "✦ 生成情感配音"
-  );
+  const genBtn = h("button", "btn btn-sm btn-primary");
   genBtn.type = "button";
+  setBtnIconLabel(genBtn, "sparkles", st.loading ? "Seed Audio 合成中…" : "生成情感配音", { size: 13 });
   genBtn.disabled = st.loading;
 
   const promptToggle = h("button", "btn btn-sm btn-quiet", st.showPrompt ? "收起导演提示词" : "调导演提示词");
@@ -1768,23 +2015,10 @@ function renderAudioDirectorBar(channel, draft, post) {
         /* fallback */
       }
     }
-    renderAudioDirectorBar(channel, draft, post);
+    renderAudioDirectorBar(channel, draft, post, box);
   });
 
-  const dlZipBtn = h("button", "btn btn-sm btn-quiet", "打包卡图+文案+SRT");
-  dlZipBtn.type = "button";
-  dlZipBtn.addEventListener("click", () => {
-    const cap = [post.title, "", post.body, "", post.hashtags.map((t) => `#${t}`).join(" ")].join("\n");
-    downloadSocialCardsZip(
-      socialUi.reelRendered,
-      cap,
-      st.segments,
-      `${channel}_${(draft.title || "zhuowei").slice(0, 16)}`
-    );
-    els.toast(`已打包导出 ${socialUi.reelRendered.length} 张 9:16 卡片、文案与字幕`);
-  });
-
-  topRow.append(title, sel, genBtn, promptToggle, dlZipBtn);
+  topRow.append(title, sel, genBtn, promptToggle);
   box.appendChild(topRow);
 
   if (st.showPrompt) {
@@ -1839,13 +2073,31 @@ function renderAudioDirectorBar(channel, draft, post) {
     dlAudio.href = st.url;
     dlAudio.download = `${channel}_voiceover.${st.engine === "doubao_seed_audio_1_5" ? "wav" : "mp3"}`;
     dlAudio.textContent = st.engine === "doubao_seed_audio_1_5" ? "下载 .wav" : "下载 .mp3";
+    dlAudio.addEventListener("click", () => {
+      els.onExport?.({
+        channel,
+        export_type: "audio_voiceover",
+        title: `${channel === "tiktok" ? "TikTok" : "抖音"} 情感配音音频`,
+        filename: dlAudio.download,
+        download_url: st.url,
+        summary: st.engine === "doubao_seed_audio_1_5" ? "豆包 Seed Audio 1.5 (WAV)" : "Edge-TTS (MP3)",
+      });
+    });
 
     const dlSrtBtn = h("button", "btn btn-sm btn-quiet", "导出 .srt 字幕");
     dlSrtBtn.type = "button";
     dlSrtBtn.disabled = !st.segments?.length;
     dlSrtBtn.addEventListener("click", () => {
-      downloadSrtSubtitles(st.segments, `${channel}_subtitles.srt`);
+      const filename = `${channel}_subtitles.srt`;
+      downloadSrtSubtitles(st.segments, filename);
       els.toast("已导出标准 .srt 时间轴字幕");
+      els.onExport?.({
+        channel,
+        export_type: "srt_subtitles",
+        title: `${channel === "tiktok" ? "TikTok" : "抖音"} 时间轴字幕 (.srt)`,
+        filename,
+        summary: `共 ${st.segments?.length || 0} 段同步字幕`,
+      });
     });
 
     playRow.append(badge, a, dlAudio, dlSrtBtn);
@@ -1857,7 +2109,7 @@ function renderAudioDirectorBar(channel, draft, post) {
 
   genBtn.addEventListener("click", async () => {
     st.loading = true;
-    renderAudioDirectorBar(channel, draft, post);
+    renderAudioDirectorBar(channel, draft, post, box);
     try {
       const res = await api.generateAudio(state.projectId, {
         channel,
@@ -1871,7 +2123,7 @@ function renderAudioDirectorBar(channel, draft, post) {
       st.directorPrompt = res.director_prompt || st.directorPrompt;
       st.segments = Array.isArray(res.segments) ? res.segments : [];
       st.fallbackReason = res.fallback_reason || "";
-      renderAudioDirectorBar(channel, draft, post);
+      renderAudioDirectorBar(channel, draft, post, box);
       renderSocialOnly(draft);
       els.toast(
         st.engine === "doubao_seed_audio_1_5"
@@ -1882,26 +2134,29 @@ function renderAudioDirectorBar(channel, draft, post) {
       els.toast("配音合成失败：" + err.message);
     } finally {
       st.loading = false;
-      renderAudioDirectorBar(channel, draft, post);
+      renderAudioDirectorBar(channel, draft, post, box);
     }
   });
 }
 
 function appendStrategyBriefCard(container, draft) {
   const brief = draft?.strategy_brief;
-  if (!brief || (!brief.reference_title && !(brief.auto_shields || []).length)) return;
+  if (!brief || (!brief.reference_title && !brief.hook_rationale && !brief.visual_direction)) return;
 
-  const card = h("div", "brief-card");
-  const head = h("div", "brief-head");
-  head.appendChild(h("span", "brief-title", "方案拆解 & 自动护盾"));
+  const fold = document.createElement("details");
+  fold.className = "idea-fold";
+  const sum = document.createElement("summary");
+  sum.className = "idea-fold-sum";
+  sum.appendChild(h("span", "idea-fold-title", "创作思路与切入角度"));
   if (brief.format_tag) {
-    head.appendChild(h("span", "brief-tag", brief.format_tag));
+    sum.appendChild(h("span", "brief-tag", brief.format_tag));
   }
-  card.appendChild(head);
+  fold.appendChild(sum);
 
+  const card = h("div", "idea-fold-body");
   if (brief.reference_title) {
     const refRow = h("p", "brief-row");
-    refRow.appendChild(h("strong", "", "借鉴标杆："));
+    refRow.appendChild(h("strong", "", "参考定位："));
     refRow.appendChild(document.createTextNode(brief.reference_title));
     if (brief.reference_url) {
       const a = document.createElement("a");
@@ -1929,15 +2184,6 @@ function appendStrategyBriefCard(container, draft) {
     card.appendChild(visRow);
   }
 
-  const shields = Array.isArray(brief.auto_shields) ? brief.auto_shields : [];
-  if (shields.length) {
-    const wrap = h("div", "brief-shields");
-    shields.forEach((s) => {
-      wrap.appendChild(h("span", "brief-shield", `✓ ${s}`));
-    });
-    card.appendChild(wrap);
-  }
-
   const pitfalls = Array.isArray(brief.pitfalls_avoided) ? brief.pitfalls_avoided : [];
   if (pitfalls.length) {
     const pfRow = h("p", "brief-pitfall");
@@ -1946,20 +2192,25 @@ function appendStrategyBriefCard(container, draft) {
     card.appendChild(pfRow);
   }
 
-  container.appendChild(card);
+  fold.appendChild(card);
+  container.appendChild(fold);
 }
 
-function appendInspirationsPanel(container, channel, draft, post) {
-  const inspBox = h("div", "insp-panel");
-  const panelHead = h("div", "insp-panel-head");
-  panelHead.appendChild(h("p", "chk-title", "标杆参考案例库"));
-  panelHead.appendChild(h("span", "insp-sub", "已核验真实打法 · 默认融入本渠道生成规范"));
-  inspBox.appendChild(panelHead);
+function appendInspirationsPanel(container, channel, draft, post, audioHost = null) {
+  const fold = document.createElement("details");
+  fold.className = "idea-fold";
+  const sum = document.createElement("summary");
+  sum.className = "idea-fold-sum";
+  sum.appendChild(h("span", "idea-fold-title", "标杆参考案例库"));
+  sum.appendChild(h("span", "insp-sub", "真实打法借鉴"));
+  fold.appendChild(sum);
 
+  const inspBox = h("div", "idea-fold-body insp-panel-inner");
   const listEl = h("div", "insp-list");
   listEl.textContent = "加载参考案例中…";
   inspBox.appendChild(listEl);
-  container.appendChild(inspBox);
+  fold.appendChild(inspBox);
+  container.appendChild(fold);
 
   const paintInsp = (items) => {
     listEl.textContent = "";
@@ -2002,7 +2253,7 @@ function appendInspirationsPanel(container, channel, draft, post) {
           const st = getSocialAudioState(channel);
           st.presetId = it.recommended_preset;
           st.directorPrompt = "";
-          renderAudioDirectorBar(channel, draft, post);
+          if (audioHost) renderAudioDirectorBar(channel, draft, post, audioHost);
           els.toast(`已切换配音声线：${it.persona}`);
         });
         acts.appendChild(applyBtn);
@@ -2039,7 +2290,6 @@ function appendInspirationsPanel(container, channel, draft, post) {
 
 function renderInstagramRightPanel(box, draft, post) {
   box.textContent = "";
-  appendStrategyBriefCard(box, draft);
   const cards = draft.cards || [];
   const idx = Math.max(0, Math.min(socialUi.igActiveIdx, Math.max(0, cards.length - 1)));
   const card = cards[idx];
@@ -2064,27 +2314,6 @@ function renderInstagramRightPanel(box, draft, post) {
     palRow.appendChild(b);
   });
   cardWrap.appendChild(palRow);
-
-  const actRow = h("div", "ig-panel-acts");
-  const dlOne = h("button", "btn btn-sm btn-quiet", "下载本页 PNG");
-  dlOne.type = "button";
-  dlOne.addEventListener("click", () => {
-    const r = socialUi.igRendered[idx];
-    if (!r) return;
-    const a = document.createElement("a");
-    a.href = r.dataUrl;
-    a.download = `ig_slide_${idx + 1}.png`;
-    a.click();
-  });
-  const dlAll = h("button", "btn btn-sm btn-primary", "导出全部 4:5 轮播 (.zip)");
-  dlAll.type = "button";
-  dlAll.addEventListener("click", () => {
-    const cap = [post.body, "", post.hashtags.map((t) => `#${t}`).join(" ")].join("\n");
-    downloadSocialCardsZip(socialUi.igRendered, cap, [], `ig_carousel_${state.projectId || "zhuowei"}`);
-    els.toast(`已打包 ${socialUi.igRendered.length} 张 4:5 Carousel PNG 与英文配文`);
-  });
-  actRow.append(dlOne, dlAll);
-  cardWrap.appendChild(actRow);
 
   if (cards.length) {
     const tabs = h("div", "xhs-slide-tabs");
@@ -2130,59 +2359,130 @@ function renderInstagramRightPanel(box, draft, post) {
 
   box.appendChild(cardWrap);
   appendChecksBlock(box, "instagram", post);
+  appendStrategyBriefCard(box, draft);
   appendInspirationsPanel(box, "instagram", draft, post);
+}
+
+function renderReelEditorCard(host, channel, draft) {
+  host.textContent = "";
+  const cards = draft.cards || [];
+  if (!cards.length) return;
+  const idx = Math.max(0, Math.min(socialUi.reelActiveIdx, Math.max(0, cards.length - 1)));
+  const card = cards[idx];
+
+  const ed = h("div", "xhs-editor-card");
+  ed.appendChild(h("p", "chk-title", `${channel === "tiktok" ? "TikTok" : "抖音"} 9:16 视觉节奏卡微调`));
+  const tabs = h("div", "xhs-slide-tabs");
+  cards.forEach((_, i) => {
+    const tb = h("button", "xhs-slide-tab", `P${i + 1}`);
+    tb.type = "button";
+    tb.dataset.active = String(i === idx);
+    tb.addEventListener("click", () => {
+      socialUi.reelActiveIdx = i;
+      renderSocialOnly(draft);
+      renderReelEditorCard(host, channel, draft);
+    });
+    tabs.appendChild(tb);
+  });
+  ed.appendChild(tabs);
+
+  if (card) {
+    const addIn = (lbl, val, cb, rows = 2) => {
+      const f = h("label", "xhs-field");
+      f.appendChild(h("span", "xhs-field-lbl", lbl));
+      const c = rows > 1 ? document.createElement("textarea") : document.createElement("input");
+      if (rows > 1) c.rows = rows;
+      else c.type = "text";
+      c.className = "xhs-field-ctrl";
+      c.value = val || "";
+      c.addEventListener("input", () => {
+        cb(c.value);
+        clearTimeout(renderTimer);
+        renderTimer = setTimeout(() => redrawActiveSocialCardOnly(draft), 45);
+        scheduleQuietSave(draft);
+      });
+      f.appendChild(c);
+      ed.appendChild(f);
+    };
+    addIn("时间节奏角标", card.tag, (v) => (card.tag = v), 1);
+    addIn("屏幕主标大字", card.headline, (v) => (card.headline = v), 2);
+    addIn("辅助短句", card.subtext, (v) => (card.subtext = v), 2);
+  }
+  host.appendChild(ed);
+}
+
+function renderShortPostRightPanel(box, channel, draft, post) {
+  box.textContent = "";
+  const isX = channel === "x_twitter";
+  const ed = h("div", "xhs-editor-card");
+  ed.appendChild(h("p", "chk-title", isX ? "X 推文正文与配图微调" : "微博短博文与话题微调"));
+
+  const currentBody =
+    draft.body_markdown ||
+    (draft.blocks || [])
+      .filter((b) => (BLOCKS[b.block_type] || {}).editable)
+      .map((b) => b.text || "")
+      .filter(Boolean)
+      .join("\n\n");
+
+  const bodyField = h("label", "xhs-field");
+  bodyField.appendChild(h("span", "xhs-field-lbl", isX ? "推文正文（280 字符内体验最佳）" : "正文内容（建议核心导语 140 字内，改字即时刷新手机预览）"));
+  const ta = document.createElement("textarea");
+  ta.rows = isX ? 5 : 6;
+  ta.className = "xhs-field-ctrl";
+  ta.value = currentBody;
+  bodyField.appendChild(ta);
+  ed.appendChild(bodyField);
+
+  if (!isX) {
+    const tagField = h("label", "xhs-field");
+    tagField.appendChild(h("span", "xhs-field-lbl", "话题标签（逗号分隔，自动保留规范）"));
+    const tagIn = document.createElement("input");
+    tagIn.type = "text";
+    tagIn.className = "xhs-field-ctrl";
+    tagIn.value = (draft.hashtags || []).map((t) => String(t).replace(/^#/, "")).join("，");
+    tagIn.addEventListener("input", () => {
+      draft.hashtags = tagIn.value
+        .split(/[,，\s]+/)
+        .map((s) => s.replace(/^#/, "").trim())
+        .filter(Boolean);
+      renderSocialOnly(draft);
+      scheduleQuietSave(draft);
+    });
+    tagField.appendChild(tagIn);
+    ed.appendChild(tagField);
+  }
+
+  ta.addEventListener("input", () => {
+    draft.body_markdown = ta.value;
+    renderSocialOnly(draft);
+    const updatedPost = extractPost(draft, state.projectId);
+    const oldBar = box.querySelector(".chk-inline-bar");
+    const holder = document.createElement("div");
+    appendChecksBlock(holder, channel, updatedPost);
+    if (oldBar && holder.firstChild) oldBar.replaceWith(holder.firstChild);
+    scheduleQuietSave(draft);
+  });
+
+  box.appendChild(ed);
+  appendChecksBlock(box, channel, post);
+  appendStrategyBriefCard(box, draft);
+  appendInspirationsPanel(box, channel, draft, post);
 }
 
 function renderReelRightPanel(box, channel, draft, post) {
   box.textContent = "";
-  appendStrategyBriefCard(box, draft);
-  const cards = draft.cards || [];
-  const idx = Math.max(0, Math.min(socialUi.reelActiveIdx, Math.max(0, cards.length - 1)));
-  const card = cards[idx];
+  const audioHost = h("div", "reel-audio-card");
+  renderAudioDirectorBar(channel, draft, post, audioHost);
+  box.appendChild(audioHost);
 
-  if (cards.length) {
-    const ed = h("div", "xhs-editor-card");
-    ed.appendChild(h("p", "chk-title", `${channel === "tiktok" ? "TikTok" : "抖音"} 9:16 视觉节奏卡微调`));
-    const tabs = h("div", "xhs-slide-tabs");
-    cards.forEach((_, i) => {
-      const tb = h("button", "xhs-slide-tab", `P${i + 1}`);
-      tb.type = "button";
-      tb.dataset.active = String(i === idx);
-      tb.addEventListener("click", () => {
-        socialUi.reelActiveIdx = i;
-        renderPost();
-      });
-      tabs.appendChild(tb);
-    });
-    ed.appendChild(tabs);
-
-    if (card) {
-      const addIn = (lbl, val, cb, rows = 2) => {
-        const f = h("label", "xhs-field");
-        f.appendChild(h("span", "xhs-field-lbl", lbl));
-        const c = rows > 1 ? document.createElement("textarea") : document.createElement("input");
-        if (rows > 1) c.rows = rows;
-        else c.type = "text";
-        c.className = "xhs-field-ctrl";
-        c.value = val || "";
-        c.addEventListener("input", () => {
-          cb(c.value);
-          clearTimeout(renderTimer);
-          renderTimer = setTimeout(() => redrawActiveSocialCardOnly(draft), 45);
-          scheduleQuietSave(draft);
-        });
-        f.appendChild(c);
-        ed.appendChild(f);
-      };
-      addIn("时间节奏角标", card.tag, (v) => (card.tag = v), 1);
-      addIn("屏幕主标大字", card.headline, (v) => (card.headline = v), 2);
-      addIn("辅助短句", card.subtext, (v) => (card.subtext = v), 2);
-    }
-    box.appendChild(ed);
-  }
+  const edHost = h("div", "reel-editor-host");
+  renderReelEditorCard(edHost, channel, draft);
+  box.appendChild(edHost);
 
   appendChecksBlock(box, channel, post);
-  appendInspirationsPanel(box, channel, draft, post);
+  appendStrategyBriefCard(box, draft);
+  appendInspirationsPanel(box, channel, draft, post, audioHost);
 }
 
 function renderPhoneAndFilmstripOnly(draft) {
@@ -2205,7 +2505,19 @@ export function renderPost() {
   const draft = state.bundle?.drafts?.[channel]?.payload;
   if (!draft) return;
 
-  if (channel === "xiaohongshu") syncXhsProjectReset(draft);
+  syncSocialChannelReset(channel);
+  if (channel === "xiaohongshu") {
+    syncXhsProjectReset(draft);
+  } else {
+    if (els.xhsZoomModal) {
+      els.xhsZoomModal.hidden = true;
+      els.xhsZoomModal.textContent = "";
+    }
+    if (els.xhsPhotoModal) {
+      els.xhsPhotoModal.hidden = true;
+      els.xhsPhotoModal.textContent = "";
+    }
+  }
 
   const blocks = draft.blocks || [];
   const hasScript =
@@ -2223,14 +2535,9 @@ export function renderPost() {
 
   const post = extractPost(draft, state.projectId);
 
+  // 所有社媒预览视角切换均收敛至手机卡片或单一默认流，隐藏顶部占位切换条
   els.seg.textContent = "";
-  views.forEach((v) => {
-    const b = h("button", "seg-btn", v.label);
-    b.type = "button";
-    b.dataset.view = v.id;
-    b.setAttribute("aria-pressed", String(v.id === state.postView));
-    els.seg.appendChild(b);
-  });
+  els.seg.hidden = true;
 
   if (els.xhsStudioBar) {
     els.xhsStudioBar.hidden = true;
@@ -2240,16 +2547,29 @@ export function renderPost() {
   const isXhsFeed = channel === "xiaohongshu" && state.postView === "feed";
   const isXhsDetail = channel === "xiaohongshu" && state.postView === "detail";
   const isRichPanel =
-    isXhsDetail || channel === "instagram" || channel === "douyin" || channel === "tiktok";
+    isXhsDetail ||
+    channel === "instagram" ||
+    channel === "douyin" ||
+    channel === "tiktok" ||
+    channel === "weibo" ||
+    channel === "x_twitter";
 
   if (els.postWrap) {
     els.postWrap.dataset.xhsDetail = String(isRichPanel);
     els.postWrap.dataset.xhsFeed = String(isXhsFeed);
   }
 
-  renderTopActions(channel, draft, post);
+  renderTopActions();
+  const pvBar = els.seg.closest(".pv-bar");
+  if (pvBar) {
+    pvBar.hidden = true;
+  }
   renderOrderBar(draft);
-  renderAudioDirectorBar(channel, draft, post);
+  if (els.ttsBar) {
+    els.ttsBar.querySelectorAll("audio").forEach((a) => a.pause());
+    els.ttsBar.hidden = true;
+    els.ttsBar.textContent = "";
+  }
 
   const fn = (RENDERERS[channel] || {})[state.postView];
   els.stage.textContent = "";
@@ -2269,10 +2589,12 @@ export function renderPost() {
       renderInstagramRightPanel(els.checks, draft, post);
     } else if (channel === "douyin" || channel === "tiktok") {
       renderReelRightPanel(els.checks, channel, draft, post);
+    } else if (channel === "weibo" || channel === "x_twitter") {
+      renderShortPostRightPanel(els.checks, channel, draft, post);
     } else {
       els.checks.textContent = "";
-      appendStrategyBriefCard(els.checks, draft);
       appendChecksBlock(els.checks, channel, post);
+      appendStrategyBriefCard(els.checks, draft);
       appendInspirationsPanel(els.checks, channel, draft, post);
     }
   }

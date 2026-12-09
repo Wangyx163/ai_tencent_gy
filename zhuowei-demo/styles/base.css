@@ -150,19 +150,32 @@ body.is-ready .reveal-4 { transition-delay: 240ms; }
   }
 }
 
-/* ---- 通用按钮 ---- */
+/* ---- 统一图标容器 ---- */
+.ui-ico-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  line-height: 0;
+}
+.ui-ico {
+  display: block;
+  flex: none;
+}
+
+/* ---- 通用按钮（L 40px / M 34px / S 30px） ---- */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--s-2);
-  min-height: 44px;
-  padding: 0 var(--s-4);
+  gap: 6px;
+  min-height: var(--ctrl-m, 34px);
+  padding: 0 14px;
   border-radius: var(--r-md);
   border: 1px solid var(--rule-strong);
   background: var(--surface);
   color: var(--ink);
-  font-size: var(--t-base);
+  font-size: var(--t-sm);
   font-weight: 500;
   white-space: nowrap;
   transition: background var(--dur-fast) ease-out,
@@ -179,6 +192,11 @@ body.is-ready .reveal-4 { transition-delay: 240ms; }
 .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+.btn-lg {
+  min-height: var(--ctrl-l, 40px);
+  padding: 0 20px;
+  font-size: var(--t-base);
 }
 .btn-primary {
   background: var(--brand);
@@ -200,9 +218,10 @@ body.is-ready .reveal-4 { transition-delay: 240ms; }
   color: var(--ink);
 }
 .btn-sm {
-  min-height: 44px;
-  padding: 0 var(--s-3);
-  font-size: var(--t-sm);
+  min-height: var(--ctrl-s, 30px);
+  padding: 0 11px;
+  font-size: var(--t-xs);
+  gap: 5px;
 }
 
 /* ---- 通用文字工具 ---- */

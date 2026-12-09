@@ -43,6 +43,8 @@ export const api = {
       body: { payload, confirm },
     }),
   exportZip: (id, body = {}) => request(`/api/projects/${id}/export`, { method: "POST", body }),
+  exports: (id, opts = {}) => request(`/api/projects/${id}/exports`, opts),
+  recordExport: (id, body) => request(`/api/projects/${id}/exports`, { method: "POST", body }),
   ledger: (id, channel, body) =>
     request(`/api/projects/${id}/ledger/${channel}`, { method: "PUT", body }),
   uploadImage: (id, body) => request(`/api/projects/${id}/images`, { method: "POST", body }),

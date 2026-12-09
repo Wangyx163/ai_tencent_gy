@@ -115,6 +115,7 @@ class XiumiCompiler:
                 "description": str(t.get("description", "")),
             }
             for tid, t in self.themes.items()
+            if not t.get("hidden")
         ]
 
     def get_theme(self, theme_id: str, custom_theme: dict[str, Any] | None = None) -> dict[str, Any]:
