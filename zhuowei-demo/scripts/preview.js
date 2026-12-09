@@ -4,7 +4,7 @@
    风格（模板）在入口页就选定，这里不再提供切换：进了预览页才换风格等于让用户返工。
    ============================================================ */
 
-import { api } from "./api.js";
+import { api, getApiBase, resolveApiUrl } from "./api.js";
 import { state } from "./state.js";
 import { flush } from "./editor.js";
 
@@ -22,6 +22,10 @@ export function prepareHtml(html) {
     const i = norm.indexOf("/var/storage/");
     return i >= 0 ? `${attr}="${norm.slice(i)}"` : m;
   });
+  const base = getApiBase();
+  if (base) {
+    out = out.replace(/(src|href)="(\/(?:api|var)\/[^"]+)"/g, `$1="${base}$2"`);
+  }
   if (/<base\s/i.test(out)) return out;
   if (/<head[^>]*>/i.test(out)) return out.replace(/<head[^>]*>/i, (m) => `${m}<base href="/">`);
   return `<base href="/">${out}`;
@@ -244,9 +248,10 @@ function renderVideoHandoffBar(videos, toast) {
     row.appendChild(lbl);
 
     if (v.has_local_file && v.download_url) {
+      const dlUrl = resolveApiUrl(v.download_url);
       const a = document.createElement("a");
       a.className = "btn btn-sm btn-quiet";
-      a.href = v.download_url;
+      a.href = dlUrl;
       a.download = v.numbered_filename || `${v.index}_video.mp4`;
       a.textContent = `下载 ${v.numbered_filename || "视频 .mp4"}`;
       a.addEventListener("click", () => {
@@ -255,7 +260,7 @@ function renderVideoHandoffBar(videos, toast) {
           export_type: "wechat_video",
           title: `公众号原文视频 ${v.index}`,
           filename: a.download,
-          download_url: v.download_url,
+          download_url: dlUrl,
           summary: v.title || "",
         });
       });

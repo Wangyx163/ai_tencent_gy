@@ -13,7 +13,7 @@
 import { BLOCKS, blockLabel, splitListItems, newBlock } from "./blocks.js";
 import { domToInline, markdownToFragment, plainToFragment } from "./inline.js";
 import { state } from "./state.js";
-import { api, imageUrl, fileToBase64 } from "./api.js";
+import { api, imageUrl, fileToBase64, resolveApiUrl } from "./api.js";
 
 let draft = null; // 当前渠道草稿的工作副本（payload）
 let projectId = null;
@@ -469,9 +469,9 @@ function buildTable(b) {
 
 function buildVideo(b) {
   const meta = b.meta || {};
-  const localUrl = String(meta.local_url || "").trim();
+  const localUrl = resolveApiUrl(String(meta.local_url || "").trim());
   const srcUrl = String(meta.source_url || "").trim();
-  const poster = String(meta.poster_local_url || meta.poster_src || "").trim();
+  const poster = resolveApiUrl(String(meta.poster_local_url || meta.poster_src || "").trim());
   const playUrl = localUrl || (/\.mp4(\?|$)/i.test(srcUrl) ? srcUrl : "");
 
   const box = document.createElement("div");
@@ -1027,6 +1027,7 @@ function openInlineCropModal({ src, filename = "image.png", caption = "", existi
 
   const imgEl = document.createElement("img");
   imgEl.className = "crop-img";
+  if (!String(src).startsWith("data:")) imgEl.crossOrigin = "anonymous";
   imgEl.src = src;
   imgEl.alt = filename;
   imgEl.draggable = false;

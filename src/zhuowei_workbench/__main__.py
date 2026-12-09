@@ -86,7 +86,13 @@ def main(argv: list[str] | None = None) -> int:
         store = WorkbenchStore(args.db)
         service = WorkbenchService(store=store, configs_dir=configs_dir, storage_dir=storage_dir)
         compiler = XiumiCompiler(configs_dir / "xiumi_themes.json")
-        web_dir = project_root / "web"
+        env_web = os.getenv("ZHUOWEI_WEB_DIR", "").strip()
+        if env_web:
+            web_dir = Path(env_web)
+        elif (project_root / "zhuowei-demo" / "index.html").exists():
+            web_dir = project_root / "zhuowei-demo"
+        else:
+            web_dir = project_root / "web"
         server = run_server(
             service=service,
             compiler=compiler,

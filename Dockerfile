@@ -18,6 +18,7 @@ COPY src/ ./src/
 COPY configs/ ./configs/
 COPY skills/ ./skills/
 COPY web/ ./web/
+COPY zhuowei-demo/ ./zhuowei-demo/
 COPY fixtures/ ./fixtures/
 COPY docs/ ./docs/
 

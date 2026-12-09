@@ -95,6 +95,8 @@ def create_headless_handler(
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Access-Token, Range")
+            self.send_header("Access-Control-Expose-Headers", "Content-Disposition, Content-Range, Content-Length")
+            self.send_header("Access-Control-Max-Age", "86400")
 
         def _check_access_auth(self, *, path: str) -> bool:
             pwd = os.getenv("ZHUOWEI_ACCESS_PASSWORD", "").strip()

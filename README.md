@@ -88,13 +88,21 @@ python -m zhuowei_workbench serve --port 8780
 
 ---
 
-## 四、魔搭创空间（ModelScope Studio）免费部署
+## 四、魔搭创空间（Docker 后端）+ Vercel（静态前端）部署
 
-本项目已内置魔搭社区 **Docker SDK（7860 端口）** 所需配置，可将前端工作台与 Python 后端一并 0 元部署为免费在线容器（默认免登录直接打开工作台界面）：
+本仓库同时支持 **魔搭创空间单容器全栈运行**，以及 **魔搭 Docker 后端 + Vercel 全球 CDN 前端分离部署**（仓库已内置 `vercel.json`、`Dockerfile`、`requirements.txt` 与前端跨域直连逻辑）：
 
-1. **创建空间**：在魔搭社区创建创空间，SDK 选择 **`Docker`**，云资源选免费 **`CPU basic`**。
-2. **按需配置模型环境变量（Secrets，不填也能直接离线演示工作台）**：
-   - `OPENAI_API_KEY` / `OPENAI_BASE_URL` / `ZHUOWEI_TEXT_MODEL`
-   - `ZHUOWEI_DISABLE_THINKING=1`（默认开启，关闭隐藏思考链提速 3～5 倍）
-3. **推送代码**：`.dockerignore` 已自动排除 `.env`、`var/` 与测试文件，直接 `git push` 到创空间仓库等待构建完成即可（默认暴露 `0.0.0.0:7860`）。
-4. **使用提示**：免费容器休眠重启后不保留本地磁盘，请在审稿完成后及时点击导出 ZIP 发布包保存至本地。
+1. **部署后端到魔搭创空间（ModelScope Studio）**：
+   - 创建创空间，SDK 选择 **`Docker`**（端口 `7860`），云资源选免费 **`CPU basic`**，关联 GitHub 仓库或 `git push` 推送本仓库。
+   - 在创空间 **环境变量 / Secrets** 中按需配置大模型与生图/配音密钥（不填也能离线演示）：
+     - `OPENAI_API_KEY` / `OPENAI_BASE_URL` / `ZHUOWEI_TEXT_MODEL`
+     - `SEEDREAM_API_KEY` / `SEEDREAM_API_URL` / `SEEDREAM_MODEL`
+     - `ZHUOWEI_AUDIO_API_KEY` / `ZHUOWEI_AUDIO_API_URL` / `ZHUOWEI_AUDIO_MODEL`
+     - `ZHUOWEI_DISABLE_THINKING=1`、`ZHUOWEI_ACCESS_PASSWORD`（可选访问密码）
+   - 启动为 Running 后即可拿到魔搭直链（如 `https://<owner>-<space>.ms.show`），该地址本身也可直接打开完整新版 `zhuowei-demo` 界面。
+2. **部署前端到 Vercel**：
+   - 登录 Vercel → **Add New Project** → 导入仓库 `Wangyx163/ai_tencent_gy`，根目录下的 `vercel.json` 已自动将静态目录指向 `zhuowei-demo/`（无需构建命令），直接点 **Deploy**。
+   - 绑定后端地址（二选一）：
+     - **免改代码在线绑定**：打开 Vercel 域名后，在首页弹出的「连接魔搭创空间后端服务」框中贴入魔搭链接并点「连接并测试」，或直接访问 `https://你的vercel域名/?api=https://你的魔搭直链.ms.show`；
+     - **全员永久默认**：将 `zhuowei-demo/scripts/config.js` 的 `DEFAULT_API_BASE` 设为你的魔搭直链并推送，所有访客打开 Vercel 即自动直连。
+3. **使用提示**：免费容器休眠重启后不保留本地磁盘，请在审稿完成后及时点击导出 ZIP 发布包保存至本地。

@@ -9,6 +9,7 @@
    ============================================================ */
 
 import { DEFAULT_SEEDREAM_PROMPT } from "./cover.js";
+import { imageUrl } from "./api.js";
 
 export { DEFAULT_SEEDREAM_PROMPT };
 
@@ -602,7 +603,7 @@ function drawStickerOverlay(ctx, styleCfg, theme, projectId, onAssetLoaded, titl
     styleCfg.stickerPos === "bottom-right" ? 1235 : Math.max(198, (titleTopY || 210) + 12);
 
   if (styleCfg.stickerImageId && projectId) {
-    const url = `/api/projects/${projectId}/images/${styleCfg.stickerImageId}/file`;
+    const url = imageUrl(projectId, styleCfg.stickerImageId);
     const im = loadImageCached(url, onAssetLoaded);
     if (im) {
       ctx.save();
@@ -774,7 +775,7 @@ function renderPhotoSlide(ctx, card, idx, total, theme, fontCfg, projectId, onAs
     ctx.fillRect(0, 0, CARD_W, CARD_H);
   }
 
-  const url = projectId && card.image_id ? `/api/projects/${projectId}/images/${card.image_id}/file` : "";
+  const url = projectId && card.image_id ? imageUrl(projectId, card.image_id) : "";
   const im = url ? loadImageCached(url, onAssetLoaded) : null;
   const fitMode = card.fit_mode || "contain";
 

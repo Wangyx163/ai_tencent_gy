@@ -1,20 +1,136 @@
 /* ============================================================
    API 层：所有请求只在这里发起
    后端是唯一渲染方 —— 预览、秀米、导出都走后端产物，
-   前端不再自己编译 HTML 或打包 ZIP。
+   支持同源（本地 / 魔搭单容器）与跨站分离（Vercel 前端 + 魔搭 Docker 后端）。
    ============================================================ */
 
-const BASE = ""; // 与后端同源
+import { DEFAULT_API_BASE, DEFAULT_ACCESS_TOKEN } from "./config.js";
+
+const API_BASE_KEY = "zhuowei_api_base";
+const ACCESS_TOKEN_KEY = "zhuowei_access_token";
+
+export function normalizeApiBase(raw) {
+  let s = String(raw || "").trim();
+  if (!s) return "";
+  if (!/^https?:\/\//i.test(s) && /^[a-z0-9.-]+(?::\d+)?$/i.test(s)) {
+    s = `https://${s}`;
+  }
+  // 兼容直接粘贴魔搭创空间页面 URL：
+  // https://modelscope.cn/studios/<owner>/<space> -> https://<owner>-<space>.ms.show
+  const msMatch = s.match(/^https?:\/\/(?:www\.)?modelscope\.cn\/studios\/([^/?#]+)\/([^/?#]+)/i);
+  if (msMatch) {
+    const owner = msMatch[1].toLowerCase();
+    const space = msMatch[2].toLowerCase().replace(/_/g, "-");
+    return `https://${owner}-${space}.ms.show`;
+  }
+  s = s.replace(/\/+$/, "");
+  s = s.replace(/\/api(?:\/health)?$/i, "");
+  return s;
+}
+
+function hydrateBootConnectionFromUrl() {
+  try {
+    if (typeof window === "undefined" || !window.location?.search) return;
+    const url = new URL(window.location.href);
+    let touched = false;
+    if (url.searchParams.has("api")) {
+      const val = (url.searchParams.get("api") || "").trim();
+      if (!val || val === "same" || val === "reset") {
+        window.localStorage?.removeItem(API_BASE_KEY);
+      } else {
+        window.localStorage?.setItem(API_BASE_KEY, normalizeApiBase(val));
+      }
+      url.searchParams.delete("api");
+      touched = true;
+    }
+    if (url.searchParams.has("token")) {
+      const tok = (url.searchParams.get("token") || "").trim();
+      if (!tok) window.localStorage?.removeItem(ACCESS_TOKEN_KEY);
+      else window.localStorage?.setItem(ACCESS_TOKEN_KEY, tok);
+      url.searchParams.delete("token");
+      touched = true;
+    }
+    if (touched && window.history?.replaceState) {
+      window.history.replaceState(null, "", url.pathname + (url.search || "") + (url.hash || ""));
+    }
+  } catch (_) {
+    /* ignore */
+  }
+}
+
+hydrateBootConnectionFromUrl();
+
+export function getApiBase() {
+  try {
+    if (typeof window !== "undefined") {
+      const saved = window.localStorage?.getItem(API_BASE_KEY);
+      if (saved) return normalizeApiBase(saved);
+    }
+  } catch (_) {
+    /* ignore */
+  }
+  return normalizeApiBase(DEFAULT_API_BASE);
+}
+
+export function setApiBase(raw) {
+  const norm = normalizeApiBase(raw);
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      if (!norm) window.localStorage.removeItem(API_BASE_KEY);
+      else window.localStorage.setItem(API_BASE_KEY, norm);
+    }
+  } catch (_) {
+    /* ignore */
+  }
+  return norm;
+}
+
+export function getAccessToken() {
+  try {
+    if (typeof window !== "undefined") {
+      const saved = window.localStorage?.getItem(ACCESS_TOKEN_KEY);
+      if (saved) return saved.trim();
+    }
+  } catch (_) {
+    /* ignore */
+  }
+  return String(DEFAULT_ACCESS_TOKEN || "").trim();
+}
+
+export function setAccessToken(token) {
+  const clean = String(token || "").trim();
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      if (!clean) window.localStorage.removeItem(ACCESS_TOKEN_KEY);
+      else window.localStorage.setItem(ACCESS_TOKEN_KEY, clean);
+    }
+  } catch (_) {
+    /* ignore */
+  }
+  return clean;
+}
+
+export function resolveApiUrl(url) {
+  const s = String(url || "").trim();
+  if (!s) return "";
+  if (/^(?:https?:|data:|blob:)/i.test(s)) return s;
+  const base = getApiBase();
+  if (!base) return s;
+  if (s.startsWith("/api/") || s.startsWith("/var/")) return base + s;
+  return s;
+}
 
 async function request(path, { method = "GET", body, signal } = {}) {
   const opts = { method, signal, headers: {} };
+  const tok = getAccessToken();
+  if (tok) opts.headers["X-Access-Token"] = tok;
   if (body instanceof FormData) {
     opts.body = body;
   } else if (body !== undefined) {
     opts.headers["Content-Type"] = "application/json";
     opts.body = JSON.stringify(body);
   }
-  const res = await fetch(BASE + path, opts);
+  const res = await fetch(getApiBase() + path, opts);
   const ctype = res.headers.get("Content-Type") || "";
   const data = ctype.includes("application/json") ? await res.json() : await res.text();
   if (!res.ok) {
@@ -87,8 +203,8 @@ export function fileToText(file) {
   return file.text();
 }
 
-/** 图片地址：项目图片走 API，其余原样 */
+/** 图片地址：项目图片走后端 API，自动适配 Vercel 分离部署域名 */
 export function imageUrl(projectId, imageId) {
   if (!imageId) return "";
-  return `/api/projects/${projectId}/images/${imageId}/file`;
+  return resolveApiUrl(`/api/projects/${projectId}/images/${imageId}/file`);
 }

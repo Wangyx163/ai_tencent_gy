@@ -1282,6 +1282,7 @@ function refreshContrast() {
   }
   const token = ++contrastToken;
   const im = new Image();
+  im.crossOrigin = "anonymous";
   im.onload = () => {
     if (token !== contrastToken) return;
     const luma = sampleBand(im, f, pos);

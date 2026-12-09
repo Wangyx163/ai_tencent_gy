@@ -5,7 +5,7 @@
    用户不该先判断「我这份是哪种格式」—— 那是机器的事。
    ============================================================ */
 
-import { api, fileToBase64, fileToText } from "./api.js";
+import { api, fileToBase64, fileToText, resolveApiUrl } from "./api.js";
 import { state } from "./state.js";
 import { openFullscreenWeb, closeFullscreenWeb } from "./preview.js";
 import { liveProgress } from "./progress.js";
@@ -213,7 +213,7 @@ export function initConvert({ toast, onImported }) {
       if (b.result?.has_local_videos && b.result?.zip_download_url) {
         toast("正在打包官网网页与本地视频 (.zip)…");
         const a = document.createElement("a");
-        a.href = b.result.zip_download_url;
+        a.href = resolveApiUrl(b.result.zip_download_url);
         a.download = `${(b.result?.article?.title || "官网专题").slice(0, 36)}.zip`;
         a.click();
         toast("已开始下载完整离线网页包 (.zip)");
@@ -474,7 +474,8 @@ async function toStandaloneHtml(html) {
 
   for (const u of urls) {
     try {
-      const res = await fetch(u);
+      const fetchUrl = u.startsWith("/api/") || u.startsWith("/var/") ? resolveApiUrl(u) : u;
+      const res = await fetch(fetchUrl);
       if (!res.ok) continue;
       const buf = new Uint8Array(await res.arrayBuffer());
       let bin = "";

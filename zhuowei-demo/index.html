@@ -20,6 +20,8 @@
 
     <div class="topbar-spacer"></div>
 
+    <button type="button" class="btn btn-sm btn-quiet api-top-btn" id="apiConnectTopBtn" title="配置魔搭后端服务地址" hidden>连接后端</button>
+
     <!-- 只在审稿阶段出现：入口阶段顶栏只有品牌，不放任何切换 -->
     <div class="topbar-state" id="topState" hidden>
       <button type="button" class="btn btn-quiet btn-sm" id="swapBtn">
@@ -50,6 +52,23 @@
           <span class="home-org-sub">公益内容工作台</span>
         </p>
         <h1 class="home-title">把内容交给机器，把判断留给自己</h1>
+      </div>
+
+      <!-- 仅在分离部署且尚未连通后端或手动打开时显示 -->
+      <div class="api-connect-card" id="apiConnectCard" hidden>
+        <div class="api-connect-head">
+          <div>
+            <p class="api-connect-title">连接魔搭创空间（ModelScope）后端服务</p>
+            <p class="api-connect-sub" id="apiConnectSub">当前静态前端托管在云端，请填写你的魔搭 Docker 创空间域名或详情页链接（自动转换直连）。</p>
+          </div>
+          <button type="button" class="btn btn-sm btn-quiet" id="apiConnectCloseBtn">收起</button>
+        </div>
+        <div class="api-connect-row">
+          <input type="url" id="apiBaseInput" placeholder="例如 https://wangyx163-ai-tencent-gy.ms.show 或 https://modelscope.cn/studios/..." />
+          <input type="text" id="apiTokenInput" placeholder="访问密码（若未设密码可留空）" />
+          <button type="button" class="btn btn-sm btn-primary" id="apiConnectSaveBtn">连接并测试</button>
+          <button type="button" class="btn btn-sm" id="apiConnectResetBtn">恢复同源</button>
+        </div>
       </div>
 
       <!-- 主投放区：首屏唯一的视觉重心 -->

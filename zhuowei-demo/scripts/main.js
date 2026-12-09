@@ -5,7 +5,15 @@
    A 与 B 的区别只体现在入口页的两个不同入口上，用户不需要理解「路径」这个概念。
    ============================================================ */
 
-import { api, fileToText } from "./api.js";
+import {
+  api,
+  fileToText,
+  getApiBase,
+  setApiBase,
+  getAccessToken,
+  setAccessToken,
+  resolveApiUrl,
+} from "./api.js";
 import { state, decisionKey, WEB_STYLES } from "./state.js";
 import { initEditor, setDraft, flush, isDirty, save, locateBlockByText } from "./editor.js";
 import { initWebPreview, initXiumiPreview, loadWeb, loadXiumi, fillThemeSeg, initFullscreenWeb, openFullscreenWeb, resetPreviewCache } from "./preview.js";
@@ -198,17 +206,117 @@ async function boot() {
   bindRailControls();
   renderStyleSeg();
 
+  bindApiConnector();
+
+  await connectBackend({ quietOnFail: false });
+  document.body.classList.add("is-ready");
+}
+
+function updateApiConnectUi({ connected, errorMsg = "" } = {}) {
+  const topBtn = $("#apiConnectTopBtn");
+  const card = $("#apiConnectCard");
+  const sub = $("#apiConnectSub");
+  const baseIn = $("#apiBaseInput");
+  const tokIn = $("#apiTokenInput");
+  const base = getApiBase();
+
+  if (baseIn) baseIn.value = base;
+  if (tokIn) tokIn.value = getAccessToken();
+
+  if (topBtn) {
+    // 本地/魔搭同源且已连通时不打扰界面；跨域直连或断连时显示轻量入口
+    topBtn.hidden = Boolean(connected && !base);
+    topBtn.dataset.connected = String(Boolean(connected));
+    topBtn.textContent = connected
+      ? base
+        ? "已连魔搭后端"
+        : "后端已连接"
+      : "连接后端";
+  }
+  if (card) {
+    card.dataset.connected = String(Boolean(connected));
+    if (!connected && state.screen === "home") {
+      card.hidden = false;
+    }
+  }
+  if (sub) {
+    if (connected) {
+      sub.textContent = base
+        ? `已连接魔搭后端：${base}（支持大文件上传、实时预览与打包导出）`
+        : "已连接同源后端服务。";
+    } else if (errorMsg) {
+      sub.textContent = `暂未连上后端（${errorMsg}）。请填写魔搭创空间直链（如 https://owner-space.ms.show）并点「连接并测试」。`;
+    }
+  }
+}
+
+async function connectBackend({ quietOnFail = false } = {}) {
   try {
     const [health, specs] = await Promise.all([api.health(), api.specs()]);
     state.health = health;
     state.specs = specs;
     fillThemeSeg($("#themeSeg"), health.themes || [], state.theme);
+    await loadProjects();
+    updateApiConnectUi({ connected: true });
+    return true;
   } catch (err) {
-    toast(`后端未连接：${err.message}`);
+    updateApiConnectUi({ connected: false, errorMsg: err.message });
+    if (!quietOnFail) {
+      toast(`后端未连接：${err.message}`);
+    }
+    return false;
   }
+}
 
-  await loadProjects();
-  document.body.classList.add("is-ready");
+function bindApiConnector() {
+  const topBtn = $("#apiConnectTopBtn");
+  const card = $("#apiConnectCard");
+  const closeBtn = $("#apiConnectCloseBtn");
+  const saveBtn = $("#apiConnectSaveBtn");
+  const resetBtn = $("#apiConnectResetBtn");
+  const baseIn = $("#apiBaseInput");
+  const tokIn = $("#apiTokenInput");
+
+  topBtn?.addEventListener("click", () => {
+    if (!card) return;
+    if (state.screen !== "home") {
+      setScreen("home");
+    }
+    card.hidden = !card.hidden;
+    if (!card.hidden) baseIn?.focus();
+  });
+  closeBtn?.addEventListener("click", () => {
+    if (card) card.hidden = true;
+  });
+  saveBtn?.addEventListener("click", async () => {
+    const rawUrl = (baseIn?.value || "").trim();
+    const norm = setApiBase(rawUrl);
+    setAccessToken(tokIn?.value || "");
+    if (baseIn) baseIn.value = norm;
+    saveBtn.disabled = true;
+    saveBtn.textContent = "连接中…";
+    try {
+      const ok = await connectBackend({ quietOnFail: true });
+      if (ok) {
+        if (card) card.hidden = true;
+        toast(norm ? `已连接魔搭后端：${norm}` : "已连接同源后端");
+      } else {
+        toast("连接失败：请确认魔搭创空间已启动为 Running 状态且地址可公网访问");
+      }
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = "连接并测试";
+    }
+  });
+  resetBtn?.addEventListener("click", async () => {
+    setApiBase("");
+    setAccessToken("");
+    if (baseIn) baseIn.value = "";
+    if (tokIn) tokIn.value = "";
+    const ok = await connectBackend({ quietOnFail: true });
+    if (ok && card) card.hidden = true;
+    toast(ok ? "已切回同源后端" : "已重置地址，请填写可用的魔搭后端地址");
+  });
 }
 
 /* ---------------- 三屏切换 ---------------- */
@@ -1217,7 +1325,7 @@ const EXPORT_TYPE_LABELS = {
 function triggerDownload(url, filename = "") {
   if (!url) return;
   const a = document.createElement("a");
-  a.href = url;
+  a.href = resolveApiUrl(url);
   if (filename) a.download = filename;
   a.style.display = "none";
   document.body.appendChild(a);

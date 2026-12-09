@@ -10,7 +10,7 @@
    ============================================================ */
 
 import { state } from "./state.js";
-import { api, imageUrl, fileToBase64 } from "./api.js";
+import { api, imageUrl, fileToBase64, resolveApiUrl } from "./api.js";
 import { BLOCKS } from "./blocks.js";
 import { liveProgress } from "./progress.js";
 import { iconEl, iconSvg, setBtnIconLabel } from "./icons.js";
@@ -2116,7 +2116,7 @@ function renderAudioDirectorBar(channel, draft, post, targetBox = null) {
         preset_id: st.presetId,
         director_prompt: st.showPrompt && st.directorPrompt.trim() ? st.directorPrompt.trim() : "",
       });
-      st.url = `${res.audio_url}&t=${Date.now()}`;
+      st.url = `${resolveApiUrl(res.audio_url)}&t=${Date.now()}`;
       st.engine = res.engine || "";
       st.model = res.model || "";
       st.durationMs = Number(res.duration_ms || 0);

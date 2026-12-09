@@ -48,6 +48,13 @@ class TestDeploymentAndAuth(unittest.TestCase):
         self.assertIn("EXPOSE 7860", dockerfile)
         self.assertIn("0.0.0.0", dockerfile)
         self.assertIn("--port", dockerfile)
+        self.assertIn("COPY zhuowei-demo/", dockerfile)
+
+        reqs = (PROJECT_ROOT / "requirements.txt").read_text(encoding="utf-8")
+        self.assertIn("PyMuPDF", reqs)
+
+        vercel_cfg = json.loads((PROJECT_ROOT / "vercel.json").read_text(encoding="utf-8"))
+        self.assertEqual(vercel_cfg.get("outputDirectory"), "zhuowei-demo")
 
         dockerignore = (PROJECT_ROOT / ".dockerignore").read_text(encoding="utf-8")
         self.assertIn(".env", dockerignore)
