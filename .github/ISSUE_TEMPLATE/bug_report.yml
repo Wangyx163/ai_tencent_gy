@@ -1,0 +1,51 @@
+name: 🐛 问题反馈（Bug Report）
+description: 反馈工作台解析、审稿编辑、秀米直贴、图卡渲染或部署过程中的异常
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！**提交前请务必确认截图和粘贴文本中不包含患儿/家长的真实姓名、联系方式或医院隐私信息。**
+  - type: dropdown
+    id: env
+    attributes:
+      label: 使用环境
+      options:
+        - 在线演示版（Vercel + 魔搭创空间）
+        - 本地运行（start.ps1 / serve）
+        - 魔搭创空间独立部署
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: 发生问题的模块
+      options:
+        - 首页上传 / 素材解析（Word / PDF / Markdown）
+        - 块级审稿编辑 / 待你拍板
+        - 官网预览 / 存量推文无损直转
+        - 微信公众号 / 秀米一键复制直贴
+        - 小红书 / 微博 / 抖音 / 海外渠道生成
+        - 发布抽屉 / ZIP 导出门禁
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤与现象
+      description: 请简述操作步骤、预期结果和实际现象
+      placeholder: |
+        1. 进入首页并上传...
+        2. 选择内容风格...
+        3. 预期出现...，实际出现...
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 隐私与安全确认
+      options:
+        - label: 我已确认本次提交的文字与截图中不包含未脱敏的患者隐私或 API 密钥
+          required: true

@@ -6,9 +6,17 @@ app_port: 7860
 <div align="center">
 
 <p>
-  <img src="docs/assets/weis_logo.png" height="44" alt="蔚笙 WeiS" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/weis_logo_dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/weis_logo.png" />
+    <img src="docs/assets/weis_logo.png" height="44" alt="蔚笙 WeiS" />
+  </picture>
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/assets/zhuowei_logo.png" height="40" alt="卓蔚宝贝支持中心" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/zhuowei_logo_dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/zhuowei_logo.png" />
+    <img src="docs/assets/zhuowei_logo.png" height="40" alt="卓蔚宝贝支持中心" />
+  </picture>
 </p>
 
 <h1>蔚笙 WeiS · 卓蔚宝贝公益内容工作台</h1>
@@ -22,18 +30,18 @@ app_port: 7860
   <a href="https://ai-tencent-gy-git-main-me-1011.vercel.app/"><img src="https://img.shields.io/badge/Live_Demo-Vercel-1D4E89?style=flat-square&logo=vercel&logoColor=white" alt="Live Demo on Vercel" /></a>
   <a href="https://doubanifw-zhuowei-moda.ms.show"><img src="https://img.shields.io/badge/Backend-ModelScope_Docker-2A6F97?style=flat-square" alt="ModelScope Docker Backend" /></a>
   <img src="https://img.shields.io/badge/Python-3.12+-334155?style=flat-square&logo=python&logoColor=white" alt="Python 3.12+" />
-  <img src="https://img.shields.io/badge/Skills-21_·_4_Styles-0F766E?style=flat-square" alt="21 Skills and 4 Styles" />
-  <img src="https://img.shields.io/badge/Channels-8_·_AI_for_Good-475569?style=flat-square" alt="8 Channels AI for Good" />
+  <img src="https://img.shields.io/badge/21_Skills-8_Channels-0F766E?style=flat-square" alt="21 Skills and 8 Channels" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-475569?style=flat-square" alt="MIT License" /></a>
 </p>
 
 <p>
-  <a href="#-在线体验">在线体验</a> ·
-  <a href="#-文档与路演中心">产品 Pitch</a> ·
-  <a href="#-文档与路演中心">产品文档</a> ·
-  <a href="#-文档与路演中心">志愿者手册</a> ·
-  <a href="#-产品界面一览">界面一览</a> ·
-  <a href="#-四层系统架构">系统架构</a> ·
-  <a href="#-仓库结构与工程指南">快速启动</a>
+  <a href="#demo">在线体验</a> ·
+  <a href="docs/PRODUCT_PITCH.md">产品 Pitch</a> ·
+  <a href="docs/产品文档_卓蔚宝贝公益内容工作台.md">产品文档</a> ·
+  <a href="docs/志愿者操作手册_卓蔚宝贝公益内容工作台.md">志愿者手册</a> ·
+  <a href="#gallery">界面一览</a> ·
+  <a href="#architecture">系统架构</a> ·
+  <a href="#structure">快速启动</a>
 </p>
 
 <br />
@@ -43,6 +51,8 @@ app_port: 7860
 </div>
 
 ---
+
+<a id="demo"></a>
 
 ## 🌐 在线体验
 
@@ -77,6 +87,8 @@ app_port: 7860
 | 📘 **志愿者操作手册** | 公益志愿者、运维接手同学 | [在线 Markdown](docs/志愿者操作手册_卓蔚宝贝公益内容工作台.md) | [下载 PDF（含 UML 架构图）](docs/pdfs/蔚笙WeiS_志愿者操作手册.pdf) |
 
 ---
+
+<a id="gallery"></a>
 
 ## 🖼️ 产品界面一览
 
@@ -166,6 +178,8 @@ app_port: 7860
 
 ---
 
+<a id="architecture"></a>
+
 ## 🏗️ 四层系统架构
 
 ```mermaid
@@ -208,10 +222,13 @@ flowchart TB
 
 ---
 
+<a id="structure"></a>
+
 ## 📂 仓库结构与工程指南
 
 ```text
 zhuowei_workbench/
+├── .github/                   # Issue 表单模板与 PR 自查清单
 ├── zhuowei-demo/              # 新版交互工作台前端（免构建原生 HTML/CSS/JS，Vercel 托管目录）
 ├── web/                       # 基础版离线前端工作台
 ├── src/zhuowei_workbench/     # Python 3.12 模块化后端（kernel / API / 秀米编译 / Prompt 隔离）
@@ -219,13 +236,16 @@ zhuowei_workbench/
 ├── configs/                   # 4 套核心 JSON 配置（机构画像 / 平台规范 / 医疗护栏 / 秀米模板）
 ├── docs/                      # 产品文档、志愿者手册、Pitch 图文版、PDF 与演示素材
 │   ├── archive/               # 早期过程文档归档
-│   ├── assets/                # Logo、主视觉、界面截图与 Pitch 幻灯片渲染图
+│   ├── assets/                # 双主题 Logo、主视觉、界面截图与 Pitch 幻灯片渲染图
 │   └── pdfs/                  # 定稿 PDF（Pitch、产品设计文档、志愿者操作手册）
 ├── fixtures/official_assets/  # 脱敏真实样本与参考素材
 ├── tests/                     # 离线自动化单元测试
 ├── Dockerfile                 # 魔搭创空间 Docker 部署文件（端口 7860）
 ├── vercel.json                # Vercel 静态前端托管配置（指向 zhuowei-demo/）
-└── start.ps1                  # Windows 一键启动全栈服务
+├── LICENSE                    # MIT 开源协议
+├── CONTRIBUTING.md            # 志愿者与开发者参与贡献指南
+├── SECURITY.md                # 安全漏洞与患儿隐私披露说明
+└── CODE_OF_CONDUCT.md         # 社区行为准则
 ```
 
 <details>
@@ -340,7 +360,15 @@ python -m zhuowei_workbench serve --port 8780
 
 ---
 
+## 🤝 参与共建与开源协议
+
+欢迎公益志愿者、医学科普顾问与开发者通过 [CONTRIBUTING.md](CONTRIBUTING.md) 参与完善词表、Skills 或前后端能力。涉及安全隐患或患儿隐私风险时，请通过 [SECURITY.md](SECURITY.md) 指引的私密渠道披露。本项目基于 [MIT License](LICENSE) 开源，遵循 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)。
+
+---
+
 ## 🤍 公益声明与致谢
 
-- **医疗与隐私免责声明**：本工作台及仓库内所有示例仅用于公益科普整理、信息归档与经验交流辅助，**不构成任何临床诊疗建议**。涉及具体用药、剂量调整、疾病诊断与患儿隐私的内容，必须由医疗专业人员或机构审核人员人工确认。
-- **致谢**：本项目为「AI 向善提案挑战 · 机构命题」共创作品，谨向 **杭州卓蔚宝贝支持中心（[dravet.cn](https://dravet.cn)）** 以及所有长期用业余时间守护罕见病家庭的志愿者致以敬意。
+> [!CAUTION]
+> **医疗与隐私免责声明**：本工作台及仓库内所有示例仅用于公益科普整理、信息归档与经验交流辅助，**不构成任何临床诊疗建议**。涉及具体用药、剂量调整、疾病诊断与患儿隐私的内容，必须由医疗专业人员或机构审核人员人工确认后方可对外发布。
+
+本项目为「AI 向善提案挑战 · 机构命题」共创作品，谨向 **杭州卓蔚宝贝支持中心（[dravet.cn](https://dravet.cn)）** 以及所有长期用业余时间守护罕见病家庭的志愿者致以敬意。

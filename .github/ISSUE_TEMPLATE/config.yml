@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 🌐 在线体验工作台（Vercel）
+    url: https://ai-tencent-gy-git-main-me-1011.vercel.app/
+    about: 直接体验「蔚笙 WeiS · 卓蔚宝贝公益内容工作台」在线演示版
+  - name: 🔒 隐私或安全漏洞私密报告
+    url: https://github.com/Wangyx163/ai_tencent_gy/security/advisories/new
+    about: 涉及未脱敏家庭隐私或密钥/安全风险时，请通过私密渠道提交，勿在公开 Issue 披露

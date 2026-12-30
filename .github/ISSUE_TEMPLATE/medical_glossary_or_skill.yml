@@ -1,0 +1,35 @@
+name: 🧩 词表 / Skill / 平台规则建议
+description: 补充 Dravet 医学术语、同音错词纠偏、4 类文风规则或 8 端平台适配建议
+title: "[Rule/Skill] "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: 建议归属类别
+      options:
+        - 医学词表 / 语音同音错词纠偏（configs/prompt_guardrails.json）
+        - 4 种内容风格规则（skills/styles/）
+        - 8 端平台写作规范（skills/*-writer/）
+        - 秀米主题版式（configs/xiumi_themes.json）
+        - 新功能 / 其他公益组织适配建议
+    validations:
+      required: true
+  - type: textarea
+    id: detail
+    attributes:
+      label: 具体建议与来源依据
+      description: 请写明希望新增或调整的规则内容，以及对应的业务场景或案例说明
+      placeholder: |
+        - 错词/原表述：...
+        - 建议替换为：...
+        - 适用场景或依据：...
+    validations:
+      required: true
+  - type: checkboxes
+    id: medical
+    attributes:
+      label: 合规确认
+      options:
+        - label: 我已确认提交内容不包含未脱敏的患儿隐私，且医学词条来源于可靠公开资料或临床规范
+          required: true
